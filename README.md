@@ -36,6 +36,7 @@ Unspecified flags are omitted; explicit true and false are sent. Strings are nat
 | Property | Grype flag | Value |
 | --- | --- | --- |
 | `addCpesIfNone` | `--add-cpes-if-none` | true / false |
+| `all` | `--all` | true / false (config locations) |
 | `byCve` | `--by-cve` | true / false |
 | `config` | `--config` | Value(s) |
 | `distro` | `--distro` | Value(s), depending on subcommand |
@@ -89,7 +90,7 @@ Some flags are subcommand-specific. For example:
     output: json
 ```
 
-Use `command` for subcommand tokens (space-separated or JSON array), `arguments` for positional arguments (newline-separated or JSON array), and `target` for the final positional argument. No target is required for native help, version, subcommands or stdin use. All subprocesses run without a shell. Use `options` (JSON object with camelCase keys) for newly introduced flags, e.g. `{"futureFlag":true}`; this is not required for any of the declared 37 flags. Duplicate options are rejected.
+Use `command` for subcommand tokens (space-separated or JSON array), `arguments` for positional arguments (newline-separated or JSON array), and `target` for the final positional argument. No target is required for native help, version, subcommands or stdin use. All subprocesses run without a shell. Use `options` (JSON object with camelCase keys) for newly introduced flags, e.g. `{"futureFlag":true}`; this is not required for any of the declared 38 flags. Duplicate options are rejected.
 
 ## Azure-specific settings
 
@@ -121,3 +122,7 @@ CI validates Node24 on Linux, Windows and macOS and packages the VSIX with MIT l
 - [Grype CLI](https://oss.anchore.com/docs/reference/grype/cli/)
 - [Grype configuration](https://oss.anchore.com/docs/reference/grype/configuration/)
 - [Syft CLI](https://oss.anchore.com/docs/reference/syft/cli/)
+
+## 0.1.5 improvements
+
+The installer rehashes cached executables using SHA-256 recorded after verified extraction; legacy or invalid markers trigger reinstall. GrypeScan logs its internal version, the actual CLI version, Node.js and agent version (Syft when used). Explicit output files are checked against canonical input paths and hard links before execution; newly written reports are logged on success or vulnerability threshold exit 2. The pinned real CLI contract is checked in Linux CI against 0.122.0, and the manual smoke workflow checks selected versions for drift. All 0.1.4 inputs, GUIDs and Major @0 are preserved.

@@ -3,12 +3,13 @@ const fs=require('node:fs');
 const path=require('node:path');
 const os=require('node:os');
 const crypto=require('node:crypto');
+const {spawnSync}=require('node:child_process');
 const ado=require('./lib/ado');
 const {locate,execute}=require('./lib/cli');
 
 // Native CLI contract shared with gradle-plugin-grype. No semantic aliases.
-const NATIVE=["addCpesIfNone","byCve","config","distro","exclude","failOn","file","from","help","ignoreStates","name","onlyFixed","onlyNotfixed","output","platform","profile","quiet","scope","showSuppressed","sortBy","template","verbose","version","vex","load","packages","vulns","broadCpeMatching","ecosystem","fixedState","limit","modifiedAfter","pkg","provider","publishedAfter","vuln","id"];
-const BOOLEAN=new Set(["addCpesIfNone","byCve","help","onlyFixed","onlyNotfixed","quiet","showSuppressed","version","load","packages","vulns","broadCpeMatching"]);
+const NATIVE=["addCpesIfNone","all","byCve","config","distro","exclude","failOn","file","from","help","ignoreStates","name","onlyFixed","onlyNotfixed","output","platform","profile","quiet","scope","showSuppressed","sortBy","template","verbose","version","vex","load","packages","vulns","broadCpeMatching","ecosystem","fixedState","limit","modifiedAfter","pkg","provider","publishedAfter","vuln","id"];
+const BOOLEAN=new Set(["addCpesIfNone","all","byCve","help","onlyFixed","onlyNotfixed","quiet","showSuppressed","version","load","packages","vulns","broadCpeMatching"]);
 const REPEAT=new Set(["config","distro","exclude","from","ignoreStates","output","profile","vex","fixedState","pkg","provider","vuln","id"]);
 function nativeName(name){
  if(!/^[a-z][a-zA-Z0-9]*$/.test(name))throw new Error('Use camelCase Grype properties: '+name);
@@ -73,47 +74,112 @@ function syftPlan(plan,sbomPath){
  const grypeArgs=[...[...plan.opts].filter(([n])=>!catalog.has(n)).flatMap(([n,v])=>flagArgs(n,v)),'--','sbom:'+sbomPath];
  return {syftArgs,grypeArgs};
 }
+// Resolve existing symlinks, including ancestors of a report not yet created.
+// Reject dangling symlinks instead of following an ambiguous destination.
+function canonicalPath(filename){
+ const full=path.resolve(filename);
+ try{fs.lstatSync(full);return fs.realpathSync.native(full);}
+ catch(error){
+  if(error.code!=='ENOENT')throw error;
+  try{fs.lstatSync(full);throw new Error('Dangling symlink: '+full);}
+  catch(e){if(e.code!=='ENOENT')throw e;}
+  const parent=path.dirname(full);
+  if(parent===full)throw error;
+  return path.join(canonicalPath(parent),path.basename(full));
+ }
+}
+function sameFile(a,b){
+ const x=canonicalPath(a),y=canonicalPath(b);
+ const key=v=>process.platform==='win32'?v.toLowerCase():v;
+ if(key(x)===key(y))return true;
+ try{const s=fs.statSync(x,{bigint:true}),t=fs.statSync(y,{bigint:true});
+  return s.ino!==0n&&s.dev===t.dev&&s.ino===t.ino;
+ }catch(e){if(e.code==='ENOENT')return false;throw e;}
+}
+function localTarget(value,cwd){
+ const text=String(value);
+ const local=text.replace(/^(dir|file|sbom|docker-archive|oci-archive|oci-dir|singularity|zarf):/,'');
+ if(local===text&&/^[a-z][a-z0-9+.-]*:/i.test(text)&&!path.isAbsolute(text))return null;
+ return path.resolve(cwd,local);
+}
+function protectedInputs(plan,cwd){
+ const files=plan.positional.map(v=>localTarget(v,cwd)).filter(Boolean);
+ for(const name of ['config','vex','template'])for(const v of [].concat(plan.opts.get(name)||[])){
+  const local=localTarget(v,cwd);if(local)files.push(local);
+ }
+ return files;
+}
 function prepareReportPaths(plan,cwd,extraProtected=[]){
- const outputs=[];
- if(plan.opts.has('file'))outputs.push(...[].concat(plan.opts.get('file')));
+ const outputs=[].concat(plan.opts.get('file')||[]);
  for(const output of [].concat(plan.opts.get('output')||[])){
   const i=String(output).indexOf('=');
   if(i>=0)outputs.push(String(output).slice(i+1));
  }
- const resolve=p=>path.resolve(cwd,String(p));
- const protectedPaths=extraProtected.map(resolve);
- if(plan.target){
-  const local=String(plan.target).replace(/^(dir|file|sbom|docker-archive|oci-archive|oci-dir|singularity):/,'');
-  protectedPaths.push(resolve(local));
+ const protectedPaths=[...extraProtected.map(p=>path.resolve(cwd,p)),...protectedInputs(plan,cwd)];
+ const destinations=[...new Set(outputs.filter(Boolean).map(p=>path.resolve(cwd,String(p))))];
+ // Check every destination before creating directories or starting either tool.
+ for(const dest of destinations){
+  if(protectedPaths.some(input=>sameFile(dest,input)))throw new Error('Report must not overwrite scan target, input or SBOM: '+dest);
  }
- for(const output of outputs.filter(Boolean)){
-  const dest=resolve(output);
-  if(protectedPaths.includes(dest))throw new Error('Report must not overwrite scan target or SBOM');
-  fs.mkdirSync(path.dirname(dest),{recursive:true});
+ for(const dest of destinations)fs.mkdirSync(path.dirname(dest),{recursive:true});
+ return destinations;
+}
+function reportStamp(file){
+ try{const s=fs.statSync(file,{bigint:true});return s.isFile()?[s.dev,s.ino,s.size,s.mtimeNs,s.ctimeNs].join(':'):null;}
+ catch(e){if(e.code==='ENOENT')return null;throw e;}
+}
+function logReports(before){
+ for(const [file,stamp] of before){
+  const after=reportStamp(file);
+  if(after!==null&&after!==stamp)console.log('Report saved: '+file);
+  else console.log('##vso[task.logissue type=warning;]'+ado.escapeVso('Report not created or updated: '+file));
  }
+}
+function binaryVersion(executable,cwd,env){
+ // Version reporting is informational. Never run through a shell or consume stdin.
+ const result=spawnSync(executable,['version'],{cwd,env,shell:false,encoding:'utf8',timeout:10000,maxBuffer:1024*1024,windowsHide:true});
+ const version=String(result.stdout||'').match(/^\s*Version:\s*(\S+)/mi);
+ return result.status===0&&version?version[1]:'unknown';
+}
+function logVersionHeader(grype,syft,cwd,env){
+ const task=require('./task.json').version;
+ const lines=['==================================================',
+  'Azure Pipelines Grype Task : '+[task.Major,task.Minor,task.Patch].join('.'),
+  'Grype CLI                 : '+binaryVersion(grype,cwd,env),
+  'Node.js                   : '+process.versions.node,
+  'Azure Pipelines Agent     : '+(env.AGENT_VERSION||'unknown')];
+ if(syft)lines.push('Syft CLI                  : '+binaryVersion(syft,cwd,env));
+ lines.push('==================================================');
+ console.log(lines.join('\n'));
 }
 async function main(){try{
  const cwd=ado.validDirectory(ado.input('workingDirectory',process.env.SYSTEM_DEFAULTWORKINGDIRECTORY||process.cwd()));
  const plan=buildArgs();const grype=locate('grype');const env=process.env;
  let sbomPath=null,removeSbom=false;
  try{
-  let args=plan.args;
+  let args=plan.args,reports=[],syft=null;
   if(ado.flag('generateSbom')){
    const requested=ado.input('sbomFile');
    sbomPath=requested?path.resolve(cwd,requested):path.join(process.env.AGENT_TEMPDIRECTORY||os.tmpdir(),'grype-syft-'+crypto.randomUUID()+'.json');
    const prepared=syftPlan(plan,sbomPath);
-   const local=String(plan.target).replace(/^(dir|file|docker-archive|oci-archive|oci-dir|singularity):/,'');
-   if(path.resolve(cwd,local)===sbomPath)throw new Error('SBOM must not overwrite scan target');
-   prepareReportPaths(plan,cwd,[sbomPath]);
-   const syft=locate('syft');
+   if(protectedInputs(plan,cwd).some(input=>sameFile(sbomPath,input)))throw new Error('SBOM must not overwrite scan target or input');
+   reports=prepareReportPaths(plan,cwd,[sbomPath]);
+   syft=locate('syft');
+   logVersionHeader(grype,syft,cwd,env);
    removeSbom=!requested;fs.mkdirSync(path.dirname(sbomPath),{recursive:true});
    await execute(syft,prepared.syftArgs,{cwd,env});
    if(!fs.existsSync(sbomPath)||fs.statSync(sbomPath).size===0)throw new Error('Syft did not produce a valid SBOM');
    args=prepared.grypeArgs;
-  }else prepareReportPaths(plan,cwd);
-  await execute(grype,args,{cwd,env});
+  }else{
+   reports=prepareReportPaths(plan,cwd);
+   logVersionHeader(grype,null,cwd,env);
+  }
+  const before=new Map(reports.map(file=>[file,reportStamp(file)]));
+  try{await execute(grype,args,{cwd,env});}
+  catch(error){if(error.exitCode===2)logReports(before);throw error;}
+  logReports(before);
   ado.complete('Grype concluído.');
  }finally{if(sbomPath&&removeSbom&&fs.existsSync(sbomPath))fs.rmSync(sbomPath,{force:true});}
 }catch(error){ado.failed(error);}}
 if(require.main===module)main();
-module.exports={NATIVE,BOOLEAN,REPEAT,nativeName,list,flagArgs,buildArgs,syftPlan,prepareReportPaths,main};
+module.exports={NATIVE,BOOLEAN,REPEAT,nativeName,list,flagArgs,buildArgs,syftPlan,prepareReportPaths,canonicalPath,sameFile,logReports,binaryVersion,main};

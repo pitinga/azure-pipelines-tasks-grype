@@ -43,7 +43,17 @@ async function installTool(tool,version,cacheRoot,settings={}) {
  if(!asset||!checksum)throw new Error(`Asset oficial não disponível para ${platform}/${arch}: ${filename} ou ${checksumName}.`);
  authorized(asset.browser_download_url);authorized(checksum.browser_download_url);
  const targetDir=path.join(cacheRoot,tool,actual,`${platform}-${arch}`),binary=path.join(targetDir,tool+(platform==='win32'?'.exe':'')),marker=path.join(targetDir,'.verified');
- if(fs.existsSync(binary)&&fs.existsSync(marker)){console.log(`Reutilizando ${tool} ${actual} do cache do agente.`);return {tool,version:actual,binary,cached:true};}
+ try{
+  const [binInfo,markInfo]=await Promise.all([fsp.lstat(binary),fsp.lstat(marker)]);
+  if(binInfo.isFile()&&markInfo.isFile()){
+   const recorded=(await fsp.readFile(marker,'utf8')).trim();
+   if(/^[a-f0-9]{64}$/.test(recorded)&&await sha256(binary)===recorded){
+    console.log(`Reutilizando ${tool} ${actual} do cache do agente (SHA-256 verificado).`);
+    return {tool,version:actual,binary,cached:true};
+   }
+  }
+  console.log(`Cache de ${tool} inválido ou legado; reinstalando.`);
+ }catch(error){if(error.code!=='ENOENT')console.log(`Cache de ${tool} não pôde ser validado; reinstalando.`);}
  const temporary=await fsp.mkdtemp(path.join(os.tmpdir(),`${tool}-install-`));
  try{
   const checksumText=await (settings.getText||getText)(checksum.browser_download_url),expected=parseChecksum(checksumText,filename);
@@ -51,7 +61,9 @@ async function installTool(tool,version,cacheRoot,settings={}) {
   const received=await sha256(archive);if(received!==expected)throw new Error('Verificação SHA-256 falhou para '+filename);
   console.log(`${tool} ${actual}: SHA-256 verificado (${platform}/${arch}).`);
   const stage=path.join(temporary,'stage');await (settings.extract||extract)(archive,stage,tool,platform);
-  await fsp.writeFile(path.join(stage,'.verified'),`${received}  ${filename}\n`);
+  const stagedBinary=path.join(stage,tool+(platform==='win32'?'.exe':''));
+  if(!(await fsp.lstat(stagedBinary)).isFile())throw new Error('Executável extraído não é arquivo regular.');
+  await fsp.writeFile(path.join(stage,'.verified'),(await sha256(stagedBinary))+'\n');
   await fsp.mkdir(path.dirname(targetDir),{recursive:true});
   if(fs.existsSync(targetDir))await fsp.rm(targetDir,{recursive:true,force:true});
   try{await fsp.rename(stage,targetDir);}catch(error){if(error.code!=='EXDEV')throw error;await fsp.cp(stage,targetDir,{recursive:true,force:true});}

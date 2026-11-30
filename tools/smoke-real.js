@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const { installTool } = require('../lib/installer');
 const { execute } = require('../lib/cli');
+const { verify } = require('./check-grype-contract');
 
 async function main() {
   if (Number(process.versions.node.split('.')[0]) !== 24) {
@@ -26,6 +27,7 @@ async function main() {
       console.log(`PASS: ${tool} ${found.version} ${process.platform}/${process.arch} (checksum verificado).`);
     }
 
+    verify(binaries.grype);
     if (process.env.SMOKE_FULL_SCAN === 'true') {
       const project = path.resolve(__dirname, '..');
       const sbom = path.join(directory, 'project-sbom.json');
