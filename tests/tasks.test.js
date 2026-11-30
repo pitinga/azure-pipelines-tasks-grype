@@ -1,20 +1,20 @@
 'use strict';
 const test=require('node:test');const assert=require('node:assert/strict');
 const fs=require('node:fs');const path=require('node:path');
-const {buildArgs}=require('../GrypeScan/index');
+const {buildArgs,syftPlan,NATIVE}=require('../GrypeScan/index');
 const {parseArguments}=require('../lib/cli');
 const {releaseName,platformAsset,parseChecksum,authorized}=require('../lib/installer');
 const root=path.resolve(__dirname,'..');
 const config=(values={})=>[(name,fallback='')=>values[name]??fallback,(name,fallback=false)=>values[name]??fallback];
 test('Manifest: duas tasks Node24 independentes, privadas e originais',()=>{
  const manifest=require('../vss-extension.json'),installer=require('../GrypeInstaller/task.json'),scanner=require('../GrypeScan/task.json');
- assert.equal(manifest.version,'0.1.3');assert.equal(manifest.public,true);assert.equal(manifest.id,'azure-pipelines-tasks-grype');assert.equal(manifest.publisher,'pitinga');
+ assert.equal(manifest.version,'0.1.4');assert.equal(manifest.public,true);assert.equal(manifest.id,'azure-pipelines-tasks-grype');assert.equal(manifest.publisher,'pitinga');
  assert.deepEqual(manifest.contributions.map(x=>x.properties.name),['GrypeInstaller','GrypeScan']);
  for(const t of [installer,scanner]){assert.deepEqual(Object.keys(t.execution),['Node24']);assert.equal(t.minimumAgentVersion,'4.265.1');assert.equal(t.version.Major,0);}
  assert.notEqual(installer.id,scanner.id);
  assert.equal(installer.inputs.length,2);assert.equal(installer.inputs[0].defaultValue,'latest');assert.equal(installer.inputs[1].defaultValue,'latest');
  const names=scanner.inputs.map(x=>x.name);
- for(const field of ['sourceType','target','failOn','onlyFixed','ignoreStates','format','outputFile','byCve','generateSbom','dbCacheDir','dbAutoUpdate','additionalArguments'])assert.ok(names.includes(field),field);
+ assert.deepEqual(new Set(names),new Set([...NATIVE,'command','target','arguments','workingDirectory','generateSbom','sbomFile','options']));
  assert.equal(require('../package.json').engines.node,'>=24');
 });
 test('Release: latest e versões estáveis; releases suspeitas rejeitadas',()=>{
@@ -39,44 +39,257 @@ test('URLs HTTPS estritas; checksum exige nome exato',()=>{
  const hash='a'.repeat(64);assert.equal(parseChecksum(`${hash}  grype_0.122.1_linux_amd64.tar.gz\n`,'grype_0.122.1_linux_amd64.tar.gz'),hash);
  assert.throws(()=>parseChecksum(`${hash}  grype_0.122.1_linux_arm64.tar.gz\n`,'grype_0.122.1_linux_amd64.tar.gz'));
 });
-test('Scan mínimo preserva origem e não usa shell',()=>{
- assert.deepEqual(buildArgs(...config({target:'dir:.'})).args,['--output','table','--','dir:.']);
- assert.deepEqual(buildArgs(...config({target:'file:/tmp/app.jar',sourceType:'auto'})).args,['--output','table','--','file:/tmp/app.jar']);
- assert.deepEqual(buildArgs(...config({target:'myregistry/app:v2;echo SECRET',sourceType:'registry',format:'json',failOn:'high'})).args,['--output','json','--fail-on','high','--','registry:myregistry/app:v2;echo SECRET']);
+const CASES=[
+  [
+    "addCpesIfNone",
+    "add-cpes-if-none",
+    true
+  ],
+  [
+    "byCve",
+    "by-cve",
+    true
+  ],
+  [
+    "config",
+    "config",
+    [
+      "first.yaml",
+      "config with spaces.yaml"
+    ]
+  ],
+  [
+    "distro",
+    "distro",
+    "alpine:3.20"
+  ],
+  [
+    "exclude",
+    "exclude",
+    [
+      "./build/tmp/**",
+      "./.gradle/**"
+    ]
+  ],
+  [
+    "failOn",
+    "fail-on",
+    "high"
+  ],
+  [
+    "file",
+    "file",
+    "build/reports/grype report.json"
+  ],
+  [
+    "from",
+    "from",
+    [
+      "docker",
+      "registry"
+    ]
+  ],
+  [
+    "help",
+    "help",
+    true
+  ],
+  [
+    "ignoreStates",
+    "ignore-states",
+    "unknown,wont-fix"
+  ],
+  [
+    "name",
+    "name",
+    "my project"
+  ],
+  [
+    "onlyFixed",
+    "only-fixed",
+    true
+  ],
+  [
+    "onlyNotfixed",
+    "only-notfixed",
+    false
+  ],
+  [
+    "output",
+    "output",
+    [
+      "table",
+      "json=build/report.json"
+    ]
+  ],
+  [
+    "platform",
+    "platform",
+    "linux/amd64"
+  ],
+  [
+    "profile",
+    "profile",
+    [
+      "first",
+      "second"
+    ]
+  ],
+  [
+    "quiet",
+    "quiet",
+    false
+  ],
+  [
+    "scope",
+    "scope",
+    "all-layers"
+  ],
+  [
+    "showSuppressed",
+    "show-suppressed",
+    true
+  ],
+  [
+    "sortBy",
+    "sort-by",
+    "severity"
+  ],
+  [
+    "template",
+    "template",
+    "template with spaces.tmpl"
+  ],
+  [
+    "verbose",
+    "verbose",
+    4
+  ],
+  [
+    "version",
+    "version",
+    true
+  ],
+  [
+    "vex",
+    "vex",
+    [
+      "one.json",
+      "two.json"
+    ]
+  ],
+  [
+    "load",
+    "load",
+    true
+  ],
+  [
+    "packages",
+    "packages",
+    true
+  ],
+  [
+    "vulns",
+    "vulns",
+    false
+  ],
+  [
+    "broadCpeMatching",
+    "broad-cpe-matching",
+    true
+  ],
+  [
+    "ecosystem",
+    "ecosystem",
+    "maven"
+  ],
+  [
+    "fixedState",
+    "fixed-state",
+    [
+      "fixed",
+      "unknown"
+    ]
+  ],
+  [
+    "limit",
+    "limit",
+    20
+  ],
+  [
+    "modifiedAfter",
+    "modified-after",
+    "2026-01-01"
+  ],
+  [
+    "pkg",
+    "pkg",
+    [
+      "log4j",
+      "openssl"
+    ]
+  ],
+  [
+    "provider",
+    "provider",
+    [
+      "nvd",
+      "github"
+    ]
+  ],
+  [
+    "publishedAfter",
+    "published-after",
+    "2025-01-01"
+  ],
+  [
+    "vuln",
+    "vuln",
+    [
+      "CVE-2021-44228",
+      "CVE-2021-45046"
+    ]
+  ],
+  [
+    "id",
+    "id",
+    [
+      "CVE-2021-44228",
+      "CVE-2021-45046"
+    ]
+  ]
+];
+for(const [property,flag,value] of CASES)test('Native contract '+property+' -> --'+flag,()=>{
+ const encoded=Array.isArray(value)?JSON.stringify(value):String(value);
+ const expected=[].concat(value).map(v=>'--'+flag+'='+v);
+ assert.deepEqual(buildArgs(...config({[property]:encoded})).args,expected);
 });
-test('Todas as flags primárias do Grype geradas corretamente',()=>{
- const vals={target:'alpine:3.20',sourceType:'docker',format:'sarif',outputFile:'reports/scan.sarif',failOn:'medium',byCve:true,onlyFixed:true,addCpesIfNone:true,excludePaths:'**/node_modules/**\n**/.git/**',scope:'all-layers',sortBy:'severity',platform:'linux/amd64',distro:'alpine:3.20',name:'Scan ACR',configFiles:'config a.yaml\nconfig b.yaml',profiles:'ci\nprod',vexFiles:'vex1.json\nvex 2.json',dbAutoUpdate:false,dbCacheDir:'/tmp/grype-db',additionalArguments:'--verbose'};
- const p=buildArgs(...config(vals));const args=p.args.join('\u001f');
- for(const value of ['--output\u001fsarif','--file\u001freports/scan.sarif','--fail-on\u001fmedium','--by-cve','--only-fixed','--add-cpes-if-none','--scope\u001fall-layers','--sort-by\u001fseverity','--platform\u001flinux/amd64','--distro\u001falpine:3.20','--name\u001fScan ACR','--exclude\u001f**/node_modules/**','--exclude\u001f**/.git/**','--config\u001fconfig a.yaml','--config\u001fconfig b.yaml','--profile\u001fci','--profile\u001fprod','--vex\u001fvex 2.json','--verbose'])assert.ok(args.includes(value),value);
- assert.deepEqual(p.env,{GRYPE_DB_CACHE_DIR:'/tmp/grype-db',GRYPE_DB_AUTO_UPDATE:'false'});
- assert.deepEqual(p.args.slice(-2),['--','docker:alpine:3.20']);
+test('Every declared native property has an independent fixture',()=>{
+ assert.deepEqual(new Set(CASES.map(c=>c[0])),new Set(NATIVE));
+ assert.equal(CASES.length,NATIVE.length);
 });
-test('--from explícito é passado nativamente e bloqueia conflitos',()=>{
- const p=buildArgs(...config({target:'alpine:latest',fromSources:'docker\nregistry'}));
- assert.deepEqual(p.args,['--output','table','--from','docker','--from','registry','--','alpine:latest']);
- assert.throws(()=>buildArgs(...config({target:'alpine:latest',sourceType:'registry',fromSources:'docker'})));
+test('Native defaults, explicit false and arbitrary values',()=>{
+ assert.deepEqual(buildArgs(...config({target:'dir:.'})).args,['--','dir:.']);
+ assert.deepEqual(buildArgs(...config({target:'registry:image:test; echo SECRET',onlyFixed:'false',output:'future-format',verbose:'4'})).args,['--only-fixed=false','--output=future-format','--verbose=4','--','registry:image:test; echo SECRET']);
+ assert.deepEqual(buildArgs(...config({exclude:'a b\nc;d'})).args,['--exclude=a b','--exclude=c;d']);
 });
-test('Vulnerabilidades sem correção e grupos de resultados',()=>{
- const p=buildArgs(...config({target:'dir:.',ignoreStates:'not-fixed,unknown,wont-fix',additionalFormats:'json'}));
- assert.ok(p.args.includes('--ignore-states'));assert.equal(p.args.filter(x=>x==='--output').length,2);
- assert.deepEqual(buildArgs(...config({target:'dir:.',onlyNotFixed:true})).args.slice(0,3),['--output','table','--only-notfixed']);
+test('Subcommands preserve native options and positional arguments',()=>{
+ assert.deepEqual(buildArgs(...config({command:'db diff',arguments:'["old db","new db"]',output:'json',packages:'true'})).args,['db','diff','--output=json','--packages=true','--','old db','new db']);
+ assert.deepEqual(buildArgs(...config({command:'db status',config:'my config.yaml'})).args,['db','status','--config=my config.yaml']);
+ assert.deepEqual(buildArgs(...config({command:'explain',id:'CVE-2021-44228'})).args,['explain','--id=CVE-2021-44228']);
+ assert.deepEqual(buildArgs(...config({version:'true'})).args,['--version=true']);
 });
-test('Validações de entrada: fail-on e formatos, somente fixed e template',()=>{
- for(const input of [
-  {target:'.',failOn:'CRITICAL'}, {target:'.',format:'spdx-json'}, {target:'.',sourceType:'k8s'},
-  {target:'.',scope:'full'}, {target:'.',sortBy:'random'}, {target:'.',ignoreStates:'bad-state'},
-  {target:'.',onlyFixed:true,onlyNotFixed:true},{target:'.',showSuppressed:true,format:'json'},
-  {target:'.',format:'template'}, {target:'.',template:'custom.tpl'},
-  {target:'.',verbose:'4'},{target:'.',quiet:true,verbose:'2'},
-  {target:'dir:.',sourceType:'dir'}, {target:''},
- ])assert.throws(()=>buildArgs(...config(input)),JSON.stringify(input));
+test('Future native flags and validation without restrictive value allowlists',()=>{
+ assert.deepEqual(buildArgs(...config({options:'{"futureFlag":false,"futureList":["a","b"]}'})).args,['--future-flag=false','--future-list=a','--future-list=b']);
+ for(const input of [{verbose:'-1'},{onlyFixed:'wrong'},{options:'{"fail-on":"high"}'},{output:'json',options:'{"output":"table"}'},{command:'db --help'}])assert.throws(()=>buildArgs(...config(input)));
 });
-test('DB operations nativas não recebem flags de scan',()=>{
- assert.deepEqual(buildArgs(...config({operation:'dbUpdate'})).args,['db','update']);
- assert.deepEqual(buildArgs(...config({operation:'dbStatus',additionalArguments:'--output json'})).args,['db','status','--output','json']);
- assert.deepEqual(buildArgs(...config({operation:'dbImport',target:'db.tar.zst'})).args,['db','import','db.tar.zst']);
- assert.deepEqual(buildArgs(...config({operation:'dbDelete'})).args,['db','delete']);
- assert.throws(()=>buildArgs(...config({operation:'dbImport'})));
+test('Syft cataloging constraints reach Syft; Grype scans resulting SBOM',()=>{
+ const plan=buildArgs(...config({target:'registry:alpine:latest',from:'registry',exclude:'a\nb',scope:'all-layers',platform:'linux/arm64',name:'My source',output:'json',failOn:'high'}));
+ const result=syftPlan(plan,'bom.json');
+ for(const arg of ['--from=registry','--exclude=a','--exclude=b','--scope=all-layers','--platform=linux/arm64','--source-name=My source','--output=syft-json=bom.json'])assert.ok(result.syftArgs.includes(arg));
+ assert.deepEqual(buildArgs(...config({command:'db search',distro:'alpine:3.20\ndebian:12'})).args,['db','search','--distro=alpine:3.20','--distro=debian:12']);
+ assert.deepEqual(result.grypeArgs,['--fail-on=high','--output=json','--','sbom:bom.json']);
+ assert.throws(()=>syftPlan(buildArgs(...config({command:'db status'})),'bom.json'));
 });
 test('Argumentos extras com aspas não são interpretados por shell',()=>{
  assert.deepEqual(parseArguments('--config "C:\\My Folder\\grype.yaml" --profile release'),['--config','C:\\My Folder\\grype.yaml','--profile','release']);
@@ -101,7 +314,7 @@ test('Smoke test manual usa Node24 e downloads reais por matriz sem publicar',()
 
 test('MIT license included in VSIX with explicit asset and byte-level verification',()=>{
  const m=require('../vss-extension.json');
- assert.equal(m.version,'0.1.3');
+ assert.equal(m.version,'0.1.4');
  assert.equal(require('../package.json').version,m.version);
  assert.equal(m.content.license.path,'LICENSE');
  assert.ok(m.files.some(f=>f.path==='LICENSE'&&f.addressable===true));
@@ -127,7 +340,7 @@ test('Marketplace public identity and product title',()=>{
  assert.equal(manifest.publisher,'pitinga');
  assert.equal(manifest.id,'azure-pipelines-tasks-grype');
  assert.equal(manifest.name,'Grype - Installer & Scanner');
- assert.equal(manifest.version,'0.1.3');
+ assert.equal(manifest.version,'0.1.4');
  assert.equal(manifest.public,true);
 });
 

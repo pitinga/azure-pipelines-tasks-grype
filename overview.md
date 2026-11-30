@@ -13,10 +13,10 @@ Extensão independente com duas tasks Node24 para instalar os scanners Anchore e
 
 - task: GrypeScan@0
   inputs:
-    sourceType: dir
-    target: '$(Build.SourcesDirectory)'
-    format: json
-    outputFile: '$(Build.ArtifactStagingDirectory)/grype.json'
+    workingDirectory: '$(Build.SourcesDirectory)'
+    target: 'dir:.'
+    output: json
+    file: '$(Build.ArtifactStagingDirectory)/grype.json'
     failOn: high
     onlyFixed: true
 ```

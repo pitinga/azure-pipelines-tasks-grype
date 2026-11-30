@@ -1,120 +1,114 @@
-# Grype - Installer & Scanner — Azure DevOps Tasks
+# Grype - Installer & Scanner — Azure Pipelines
 
-Extensão independente para Azure Pipelines, baseada na arquitetura da extensão [Trivy - Installer & Scanner](https://github.com/pitinga/azure-pipelines-tasks-trivy). **Não é um fork nem utiliza os identificadores do Trivy.**
+Two independent Node24 tasks (agent >= 4.265.1). GrypeInstaller@0 installs official Grype and Syft releases, verifies SHA-256, caches by version/platform and exposes both binaries in the same job. GrypeScan@0 maps native Grype long flags mechanically from camelCase, following [gradle-plugin-grype](https://github.com/pitinga/gradle-plugin-grype). The [Grype CLI reference](https://oss.anchore.com/docs/reference/grype/cli/) is the source of truth.
 
-- **GrypeInstaller@0:** instala Grype e Syft, detecta Windows/Linux/macOS e x64/ARM64, valida os checksums SHA-256 de releases oficiais, armazena em cache por versão/SO/CPU, e adiciona ambos ao PATH do job.
-- **GrypeScan@0:** analisa imagens Docker/ACR, registries, diretórios, arquivos/JARs, SBOMs (Syft/SPDX/CycloneDX), archives OCI, PURL e CPEs. Expõe flags nativas e oferece, opcionalmente, geração de Syft JSON antes do scan.
-- Executor **Node24 somente**, agente Azure Pipelines **>= 4.265.1**, sem dependências npm de runtime, instalado sem sudo. Extensão com manifesto **público** (`public: true`) na versão **0.1.3**. O status de publicação no Marketplace depende de seu processamento/validação.
-
-## Uso básico
+## Usage
 
 ```yaml
 - task: GrypeInstaller@0
+  displayName: Install Grype and Syft
   inputs:
     grypeVersion: latest
     syftVersion: latest
-
 - task: GrypeScan@0
+  displayName: Scan project
   inputs:
-    sourceType: dir
-    target: '$(Build.SourcesDirectory)'
-    format: table
-    failOn: high
+    workingDirectory: '$(Build.SourcesDirectory)'
+    target: 'dir:.'
+    output: |
+      table
+      json=$(Build.ArtifactStagingDirectory)/grype.json
     onlyFixed: true
+    failOn: high
+    sortBy: severity
+    byCve: true
+    exclude: |
+      **/node_modules/**
+      **/.git/**
+  env:
+    GRYPE_DB_AUTO_UPDATE: 'true'
 ```
 
-Este exemplo reprova o job em vulnerabilidades **High ou Critical com correção**. Ao contrário do Trivy, Grype usa `--fail-on` e **retorna código 2** ao ultrapassar o limite. Sem `failOn`, o padrão é `none` (somente relatório). O scanner consulta/atualiza seu banco de vulnerabilidades automaticamente; o primeiro scan necessita acesso à Internet e pode ser lento.
+Unspecified flags are omitted; explicit true and false are sent. Strings are native values; repeated flags use one value per line or JSON arrays. The task does not maintain allowlists of output formats, severity, scope, or sort values; Grype validates them. Exit code 2 from Grype fails the step, as do other nonzero exit codes. Use Azure's `continueOnError` only when intended.
+
+## Native CLI inputs
+
+| Property | Grype flag | Value |
+| --- | --- | --- |
+| `addCpesIfNone` | `--add-cpes-if-none` | true / false |
+| `byCve` | `--by-cve` | true / false |
+| `config` | `--config` | Value(s) |
+| `distro` | `--distro` | Value(s), depending on subcommand |
+| `exclude` | `--exclude` | Value(s) |
+| `failOn` | `--fail-on` | Native value |
+| `file` | `--file` | Native value |
+| `from` | `--from` | Value(s) |
+| `help` | `--help` | true / false |
+| `ignoreStates` | `--ignore-states` | Value(s) |
+| `name` | `--name` | Native value |
+| `onlyFixed` | `--only-fixed` | true / false |
+| `onlyNotfixed` | `--only-notfixed` | true / false |
+| `output` | `--output` | Value(s) |
+| `platform` | `--platform` | Native value |
+| `profile` | `--profile` | Value(s) |
+| `quiet` | `--quiet` | true / false |
+| `scope` | `--scope` | Native value |
+| `showSuppressed` | `--show-suppressed` | true / false |
+| `sortBy` | `--sort-by` | Native value |
+| `template` | `--template` | Native value |
+| `verbose` | `--verbose` | Native value |
+| `version` | `--version` | true / false |
+| `vex` | `--vex` | Value(s) |
+| `load` | `--load` | true / false |
+| `packages` | `--packages` | true / false |
+| `vulns` | `--vulns` | true / false |
+| `broadCpeMatching` | `--broad-cpe-matching` | true / false |
+| `ecosystem` | `--ecosystem` | Native value |
+| `fixedState` | `--fixed-state` | Value(s) |
+| `limit` | `--limit` | Native value |
+| `modifiedAfter` | `--modified-after` | Native value |
+| `pkg` | `--pkg` | Value(s) |
+| `provider` | `--provider` | Value(s) |
+| `publishedAfter` | `--published-after` | Native value |
+| `vuln` | `--vuln` | Value(s) |
+| `id` | `--id` | Value(s) |
+
+Some flags are subcommand-specific. For example:
+
+```yaml
+- task: GrypeScan@0
+  displayName: Database status
+  inputs:
+    command: 'db status'
+    output: json
+- task: GrypeScan@0
+  displayName: Search CVE
+  inputs:
+    command: 'db search'
+    vuln: 'CVE-2021-44228'
+    output: json
+```
+
+Use `command` for subcommand tokens (space-separated or JSON array), `arguments` for positional arguments (newline-separated or JSON array), and `target` for the final positional argument. No target is required for native help, version, subcommands or stdin use. All subprocesses run without a shell. Use `options` (JSON object with camelCase keys) for newly introduced flags, e.g. `{"futureFlag":true}`; this is not required for any of the declared 37 flags. Duplicate options are rejected.
+
+## Azure-specific settings
+
+| Input | Purpose |
+| --- | --- |
+| `workingDirectory` | Defaults to $(System.DefaultWorkingDirectory). |
+| `generateSbom` | Optional independent Syft cataloging before Grype scans the resulting SBOM. Requires a single scan target. |
+| `sbomFile` | Persist generated Syft JSON; omit to use and clean up a temporary file. |
+| `command`, `arguments`, `target`, `options` | Native invocation structure and future options. |
+
+With generateSbom, explicit from, exclude, scope, platform and name (mapped to Syft's --source-name) options go to Syft, not Grype; Grype-specific config/profile and other flags apply to the Grype scan only. Use SYFT_* environment variables for independent Syft configuration. Do not use a report path equal to the target or generated SBOM. Use step-level `env` for GRYPE_DB_AUTO_UPDATE, GRYPE_DB_CACHE_DIR and other native environment settings. Use native Azure YAML step properties (displayName, condition, continueOnError, timeoutInMinutes, env, enabled, name); dependsOn is a job/stage property, not a task input. Install and authenticate registries in the same job before scanning.
 
 ## Installer
 
-| Input | Padrão | Função |
-| --- | --- | --- |
-| `grypeVersion` | `latest` | Release estável do Grype ou versão fixa `0.122.1`. |
-| `syftVersion` | `latest` | Release estável do Syft ou versão fixa `1.57.2`. |
+Both grypeVersion and syftVersion default to latest; use fixed stable release versions for reproducibility. The installer exposes GRYPE_PATH, GRYPE_VERSION, SYFT_PATH, SYFT_VERSION and updates job PATH. No sudo, no bundled npm runtime dependencies. Syft CLI is optional for direct Grype scans.
 
-A CLI Syft separada **não é requisito técnico para executar Grype diretamente**, pois Grype integra a biblioteca de catalogação Syft. O instalador a instala independentemente, para facilitar geração/reuso de SBOM e workflows comparativos.
+## Releases and development
 
-O installer usa `$(Agent.ToolsDirectory)` (ou cache do usuário), faz cache por versão e plataforma, verifica SHA-256 do arquivo antes da extração e disponibiliza `GRYPE_PATH`, `GRYPE_VERSION`, `SYFT_PATH`, `SYFT_VERSION` e PATH às tasks seguintes **do mesmo job**. Não altera o sistema global. Se o asset não existir para o SO/CPU, retorna erro claro.
-
-## GrypeScan: parâmetros CLI
-
-| Input da task | CLI Grype | Comportamento |
-| --- | --- | --- |
-| `operation` | `grype`, `grype db ...` | `scan` (padrão) ou `dbCheck`, `dbUpdate`, `dbStatus`, `dbList`, `dbProviders`, `dbImport`, `dbDiff`, `dbSearch`. |
-| `target` | `[IMAGE]` | Valor obrigatório no scan. Para scans de CPE/PURL individuais use `cpe:...` / `pkg:...`. |
-| `sourceType` | esquema URI | `auto`, `docker`, `registry`, `podman`, `containerd`, `docker-archive`, `oci-archive`, `oci-dir`, `singularity`, `dir`, `file`, `sbom`. |
-| `fromSources` | `--from` repetido | Precedência de fontes (ex.: docker,registry), uma por linha; exige sourceType=auto. |
-| `workingDirectory` | pasta do processo | Diretório de execução da task. |
-| `format` | `--output` | `table` (padrão), `json`, `sarif`, `cyclonedx`, `cyclonedx-json`, `template`. |
-| `additionalFormats` | `--output` repetido | Formatos extras (um por linha). |
-| `outputFile` | `--file` | Arquivo de relatório, vazio = stdout. |
-| `failOn` | `--fail-on` | `none` (não reprova), `negligible`, `low`, `medium`, `high`, `critical`. |
-| `byCve` | `--by-cve` | Prefere ID CVE quando possível. |
-| `onlyFixed` | `--only-fixed` | Oculta vulnerabilidades sem correção. |
-| `onlyNotFixed` | `--only-notfixed` | Oculta vulnerabilidades com correção. |
-| `ignoreStates` | `--ignore-states` | `fixed,not-fixed,unknown,wont-fix`. |
-| `addCpesIfNone` | `--add-cpes-if-none` | Gera CPE ausente. |
-| `excludePaths` | `--exclude` | Glob, um por linha. |
-| `scope` | `--scope` | `squashed`, `all-layers`, `deep-squashed`. |
-| `sortBy` | `--sort-by` | `risk`, `package`, `severity`, `epss`, `kev`, `vulnerability`. |
-| `platform` | `--platform` | Ex.: `linux/arm64`. |
-| `distro` | `--distro` | Ex.: `alpine:3.20`. |
-| `name` | `--name` | Nome do alvo. |
-| `configFiles` | `--config` | Um arquivo por linha. |
-| `profiles` | `--profile` | Um profile por linha. |
-| `vexFiles` | `--vex` | Um arquivo por linha. |
-| `template` | `--template` | Arquivo Go template; exige format `template`. |
-| `showSuppressed` | `--show-suppressed` | Apenas saída `table`. |
-| `quiet` | `--quiet` | Menos logs. |
-| `verbose` | `-v`, `-vv` | Níveis 0, 1 ou 2. |
-| `dbAutoUpdate` | `GRYPE_DB_AUTO_UPDATE` | `false` impede atualização automática. Banco deve existir localmente. |
-| `dbCacheDir` | `GRYPE_DB_CACHE_DIR` | Diretório de cache do banco. |
-| `generateSbom` | integração Syft | Gera SBOM `syft-json` antes da análise, opcional. |
-| `sbomFile` | saída Syft | Caminho onde salvar a SBOM gerada. Vazio usa temporário e remove. |
-| `additionalArguments` | flags extras | Tokens adicionais, com suporte a aspas e sem interpretação pelo shell. |
-
-Consulte [documentação detalhada](docs/IMPLEMENTACAO.md) e [exemplos](examples/).
-
-### Exemplo com SBOM
-
-```yaml
-- task: GrypeInstaller@0
-- task: GrypeScan@0
-  inputs:
-    sourceType: dir
-    target: '$(Build.SourcesDirectory)'
-    generateSbom: true
-    sbomFile: '$(Build.ArtifactStagingDirectory)/bom.syft.json'
-    format: json
-    outputFile: '$(Build.ArtifactStagingDirectory)/grype.json'
-    failOn: critical
-```
-
-### Autenticação ACR e privacidade
-
-Faça `Docker@2` `login` na service connection ACR **no mesmo job** antes do scan e use `sourceType: docker`. Para acessar remotamente uma registry sem Docker, use `sourceType: registry` e credenciais Docker/registry que Syft e Grype reconheçam. Segredos devem vir de variáveis secretas ou arquivos seguros, **não** de `additionalArguments`.
-
-Não use `--insecure` nem tente adaptar flags do Trivy como `--severity`, `--ignore-unfixed`, `--exit-code`: **não existem nessa CLI do Grype**. A task sempre usa o comportamento nativo do Grype e suas flags documentadas.
-
-### Limitações e validação
-
-- `dbDelete` é destrutivo para o cache de banco; execute apenas quando intencional. `dbImport` exige target com caminho/URL do DB; `dbSearch` aceita opções específicas em `additionalArguments`.
-- `latest` consulta a API GitHub a cada execução, podendo atingir rate limit. Para PROD, fixe versões do Grype e do Syft e mapeie `GITHUB_TOKEN` com segurança se necessário.
-- CLI `--output template` exige template. `--show-suppressed` aceita somente table. `onlyFixed` e `onlyNotFixed` são mutuamente exclusivos.
-- O catálogo de flags foi verificado no manual público do Grype; opções podem evoluir com versões futuras. Campos adicionais podem ser passados via `additionalArguments`.
-- Instalação real e scan com banco online **ainda precisam de homologação num agente Azure DevOps**; testes de CI locais usam binários falsos para validar parâmetros e tratamento de erros. O código-fonte está preparado para build de VSIX; não foi publicado no Marketplace.
-
-## Enviar o projeto ao GitHub
-
-O repositório de destino é `pitinga/azure-pipelines-tasks-grype`, com branch `main`. Para quem possui **PowerShell 7**, Git e [GitHub CLI](https://cli.github.com/) autenticada (`gh auth login`), o script [`tools/Push-GrypeRepo.ps1`](tools/Push-GrypeRepo.ps1) cria o repositório (quando ainda não existe) e envia o código **em um único comando**, a partir da pasta extraída:
-
-```powershell
-./tools/Push-GrypeRepo.ps1
-```
-
-Por padrão, o repositório será público como o projeto Trivy, mas o VSIX permanece **privado** (`public: false` no manifesto). Para criar um repositório privado, use `./tools/Push-GrypeRepo.ps1 -Visibility private`. O script não solicita PAT nem cria releases, e não exclui branches. Depois do envio, valide [Actions](https://github.com/pitinga/azure-pipelines-tasks-grype/actions) antes de instalar ou compartilhar o VSIX.
-
-## Desenvolvimento
+Version 0.1.4 intentionally changes the experimental GrypeScan@0 inputs to the native contract; no legacy aliases. Installer unchanged. Extension ID, task GUIDs, Node24 and Major @0 remain unchanged. The one-time approved pre-stable transition is documented in version governance; subsequent incompatible changes continue to require Major increments. See [examples](examples/) and [implementation](docs/IMPLEMENTACAO.md).
 
 ```powershell
 npm run check
@@ -122,34 +116,8 @@ npm run package:vsix
 npm run verify:vsix
 ```
 
-Workflows em `.github/workflows/validate-and-package.yml`: Node24 em Linux/Windows/macOS; empacotamento VSIX no Ubuntu, com artefato `grype-syft-vsix`.
+CI validates Node24 on Linux, Windows and macOS and packages the VSIX with MIT license. The GitHub Release workflow remains independent of Marketplace and uses immutable tags; the Marketplace workflow is manual. Actual Azure agent homologation remains separate. The manual smoke workflow verifies official downloads and optionally performs a real scan.
 
-## Validação com downloads oficiais no GitHub Actions
-
-O workflow manual [smoke-real-downloads.yml](.github/workflows/smoke-real-downloads.yml) instala **Grype e Syft reais** a partir do GitHub Releases e verifica seus checksums SHA-256 e comandos `version` em Linux, Windows e macOS, sempre com Node 24. Por padrão, no Ubuntu também gera uma SBOM Syft JSON e executa um scan Grype com banco de vulnerabilidades real. Isso requer acesso à Internet para baixar executáveis e banco de dados e pode demorar mais que a pipeline de validação padrão. O workflow usa o token temporário `github.token` apenas para consultar a API de releases e não deve imprimir credenciais nos logs.
-
-**Inicie manualmente em Actions → Smoke real Grype and Syft downloads → Run workflow**, depois da criação do repositório. O manifesto está público na versão 0.1.3; a publicação no Marketplace depende de credenciais e validação do publisher. Esse smoke test não substitui a homologação no agente Azure DevOps `devops-agent`.
-
-## Referências
-
-- CLI Grype: https://oss.anchore.com/docs/reference/grype/cli/
-- Targets: https://oss.anchore.com/docs/guides/vulnerability/scan-targets/
-- Instalação: https://oss.anchore.com/docs/installation/grype/
-- Downloads Syft: https://github.com/anchore/syft/releases
-- Downloads Grype: https://github.com/anchore/grype/releases
-
-## Licença distribuída e validação
-
-A versão técnica **0.1.1** inclui a licença MIT integral no VSIX e testa sua correspondência byte a byte com o repositório. Os GUIDs e as opções das tasks não foram alterados. A publicação pública usa uma versão patch da série 0.1.Y; a homologação funcional continua.
-
-## Releases públicas 0.1.Y
-
-As versões públicas seguem **`0.1.Y`**; somente o patch `Y` aumenta a cada release. O `@0` das tasks é a versão Major declarada em cada `task.json` e não muda quando o VSIX recebe outra versão. A GitHub Action `github-release.yml` publica uma GitHub Release independente do Marketplace, depois de CI aprovado. O workflow `publish-public.yml` permanece manual para o Marketplace, sem alterar tags ou releases. Sem esse segredo, o VSIX público pode ser enviado manualmente pelo publisher no [Marketplace](https://marketplace.visualstudio.com/manage). O GitHub Release público não significa, por si só, que a listagem do Marketplace já esteja pública.
-
-### Nome comercial atualizado
-
-A partir da versão pública **0.1.3**, a extensão usa o nome **Grype - Installer & Scanner**. O Syft permanece instalado pela task `GrypeInstaller@0`; apenas o nome comercial mudou. IDs, GUIDs e referências YAML existentes são preservados.
-
-## GitHub Releases padronizadas
-
-O workflow `.github/workflows/github-release.yml` e independente do Marketplace: exige CI aprovado na `main`, verifica o SHA, a identidade e a licenca do VSIX, cria tag `vX.Y.Z` imutavel e GitHub Release publica (nao draft nem pre-release) com VSIX. Reexecucoes preservam releases antigas. Marketplace e separado e manual.
+- [Grype CLI](https://oss.anchore.com/docs/reference/grype/cli/)
+- [Grype configuration](https://oss.anchore.com/docs/reference/grype/configuration/)
+- [Syft CLI](https://oss.anchore.com/docs/reference/syft/cli/)

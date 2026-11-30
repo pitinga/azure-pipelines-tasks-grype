@@ -22,10 +22,10 @@ test('GrypeScan passa arrays sem shell e exporta GRYPE_DB_AUTO_UPDATE',async()=>
  try{
   const script=path.join(dir,'grype'),capture=path.join(dir,'args.json');
   await fsp.writeFile(script,`#!/usr/bin/env node\nrequire('node:fs').writeFileSync(process.env.CAPTURE_FILE,JSON.stringify({args:process.argv.slice(2),env:process.env.GRYPE_DB_AUTO_UPDATE}));\n`);await fsp.chmod(script,0o755);
-  const out=spawnSync(process.execPath,[path.join(root,'GrypeScan/index.js')],{encoding:'utf8',cwd:dir,env:{...process.env,GRYPE_PATH:script,CAPTURE_FILE:capture,INPUT_WORKINGDIRECTORY:dir,INPUT_TARGET:'image:test; echo SECRET',INPUT_SOURCETYPE:'registry',INPUT_FORMAT:'json',INPUT_FAILON:'critical',INPUT_DBAUTOUPDATE:'false'}});
+  const out=spawnSync(process.execPath,[path.join(root,'GrypeScan/index.js')],{encoding:'utf8',cwd:dir,env:{...process.env,GRYPE_PATH:script,CAPTURE_FILE:capture,INPUT_WORKINGDIRECTORY:dir,INPUT_TARGET:'registry:image:test; echo SECRET',INPUT_OUTPUT:'json',INPUT_FAILON:'critical',GRYPE_DB_AUTO_UPDATE:'false'}});
   assert.equal(out.status,0,out.stdout+out.stderr);assert.match(out.stdout,/result=Succeeded/);
   const data=JSON.parse(await fsp.readFile(capture,'utf8'));
-  assert.deepEqual(data.args,['--output','json','--fail-on','critical','--','registry:image:test; echo SECRET']);assert.equal(data.env,'false');
+  assert.deepEqual(data.args,['--fail-on=critical','--output=json','--','registry:image:test; echo SECRET']);assert.equal(data.env,'false');
  }finally{await fsp.rm(dir,{recursive:true,force:true});}
 });
 test('GrypeScan mantém código de saída 2 e marca failure no Azure',async()=>{
@@ -42,9 +42,9 @@ test('Syft opcional gera SBOM, passa sbom: ao Grype e preserva arquivo solicitad
  const dir=await fsp.mkdtemp(path.join(os.tmpdir(),'grype-syft-e2e-'));
  try{
   const syft=path.join(dir,'syft'),grype=path.join(dir,'grype'),report=path.join(dir,'grype-argv.json'),sbom=path.join(dir,'results','bom.json');
-  await fsp.writeFile(syft,`#!/usr/bin/env node\nconst fs=require('node:fs'),p=require('node:path');const out=process.argv.find(x=>x.startsWith('syft-json='))?.slice(10);if(!out)process.exit(17);fs.mkdirSync(p.dirname(out),{recursive:true});fs.writeFileSync(out,'{"artifacts":[]}');\n`);
+  await fsp.writeFile(syft,`#!/usr/bin/env node\nconst fs=require('node:fs'),p=require('node:path');const out=process.argv.find(x=>x.startsWith('--output=syft-json='))?.slice('--output=syft-json='.length);if(!out)process.exit(17);fs.mkdirSync(p.dirname(out),{recursive:true});fs.writeFileSync(out,'{"artifacts":[]}');\n`);
   await fsp.writeFile(grype,`#!/usr/bin/env node\nrequire('node:fs').writeFileSync(process.env.CAPTURE_FILE,JSON.stringify(process.argv.slice(2)));\n`);await fsp.chmod(syft,0o755);await fsp.chmod(grype,0o755);
-  const run=spawnSync(process.execPath,[path.join(root,'GrypeScan/index.js')],{encoding:'utf8',cwd:dir,env:{...process.env,GRYPE_PATH:grype,SYFT_PATH:syft,CAPTURE_FILE:report,INPUT_TARGET:'.',INPUT_SOURCETYPE:'dir',INPUT_GENERATESBOM:'true',INPUT_SBOMFILE:sbom,INPUT_WORKINGDIRECTORY:dir}});
+  const run=spawnSync(process.execPath,[path.join(root,'GrypeScan/index.js')],{encoding:'utf8',cwd:dir,env:{...process.env,GRYPE_PATH:grype,SYFT_PATH:syft,CAPTURE_FILE:report,INPUT_TARGET:'dir:.',INPUT_EXCLUDE:'**/tmp/**',INPUT_SCOPE:'all-layers',INPUT_GENERATESBOM:'true',INPUT_SBOMFILE:sbom,INPUT_WORKINGDIRECTORY:dir}});
   assert.equal(run.status,0,run.stdout+run.stderr);
   const args=JSON.parse(await fsp.readFile(report,'utf8'));assert.deepEqual(args.slice(-2),['--','sbom:'+sbom]);assert.ok(fs.existsSync(sbom));
  }finally{await fsp.rm(dir,{recursive:true,force:true});}

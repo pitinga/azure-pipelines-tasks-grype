@@ -9,7 +9,7 @@
   "version": {
     "Major": 0,
     "Minor": 1,
-    "Patch": 0
+    "Patch": 1
   },
   "execution": {
     "Node24": {
@@ -19,8 +19,8 @@
   "id": "9b58f8e1-df00-4e5c-a836-55d41afb91ee",
   "name": "GrypeScan",
   "friendlyName": "Grype Vulnerability Scan",
-  "description": "Analisa imagens, SBOMs, projetos, arquivos e vulnerabilidades com parâmetros nativos do Grype.",
-  "instanceNameFormat": "Analisar com Grype $(target)",
+  "description": "Executa a CLI nativa do Grype com propriedades camelCase, scans e subcomandos.",
+  "instanceNameFormat": "Grype $(command) $(target)",
   "groups": [
     {
       "name": "advanced",
@@ -30,61 +30,28 @@
   ],
   "inputs": [
     {
-      "name": "operation",
-      "type": "pickList",
-      "label": "Operação",
+      "name": "command",
+      "type": "string",
+      "label": "Comando Grype",
       "required": false,
-      "defaultValue": "scan",
-      "helpMarkDown": "`scan` é o modo normal. Operações `db*` correspondem a `grype db <comando>`; utilize additionalArguments para argumentos específicos.",
-      "options": {
-        "scan": "scan",
-        "dbCheck": "dbCheck",
-        "dbUpdate": "dbUpdate",
-        "dbStatus": "dbStatus",
-        "dbList": "dbList",
-        "dbProviders": "dbProviders",
-        "dbImport": "dbImport",
-        "dbDiff": "dbDiff",
-        "dbSearch": "dbSearch"
-      }
+      "defaultValue": "",
+      "helpMarkDown": "Vazio para scan; ex.: db search vuln, db status, config, explain. Também aceita array JSON."
     },
     {
       "name": "target",
       "type": "string",
-      "label": "Alvo da análise",
+      "label": "Alvo",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Imagem, diretório, JAR/arquivo, SBOM, PURL ou CPE. Use `dir:.`, `sbom:path`, `registry:...`, `pkg:...`; obrigatório para scan."
+      "helpMarkDown": "Argumento posicional nativo, ex.: dir:., registry:alpine:latest, sbom:report.json."
     },
     {
-      "name": "sourceType",
-      "type": "pickList",
-      "label": "Origem / tipo de alvo",
-      "required": false,
-      "defaultValue": "auto",
-      "helpMarkDown": "`auto` mantém detecção nativa. Outro valor prefixa o alvo, por exemplo `dir:./` ou `registry:alpine:latest`.",
-      "options": {
-        "auto": "auto",
-        "docker": "docker",
-        "registry": "registry",
-        "podman": "podman",
-        "containerd": "containerd",
-        "docker-archive": "docker-archive",
-        "oci-archive": "oci-archive",
-        "oci-dir": "oci-dir",
-        "singularity": "singularity",
-        "dir": "dir",
-        "file": "file",
-        "sbom": "sbom"
-      }
-    },
-    {
-      "name": "fromSources",
+      "name": "arguments",
       "type": "multiLine",
-      "label": "Origens (`--from` repetido)",
+      "label": "Argumentos posicionais",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Um source type por linha (ex.: docker,registry) para controlar a precedência de fontes. Use com sourceType=auto.",
+      "helpMarkDown": "Argumentos posicionais antes de target, um por linha ou array JSON.",
       "groupName": "advanced"
     },
     {
@@ -96,247 +63,331 @@
       "helpMarkDown": "Pasta existente de execução; suporta arquivos e targets relativos."
     },
     {
-      "name": "format",
-      "type": "pickList",
-      "label": "Formato principal (`--output`)",
-      "required": false,
-      "defaultValue": "table",
-      "helpMarkDown": "Formatos suportados pelo Grype.",
-      "options": {
-        "table": "table",
-        "json": "json",
-        "cyclonedx": "cyclonedx",
-        "cyclonedx-json": "cyclonedx-json",
-        "sarif": "sarif",
-        "template": "template"
-      }
-    },
-    {
-      "name": "outputFile",
+      "name": "addCpesIfNone",
       "type": "string",
-      "label": "Arquivo de relatório (`--file`)",
+      "label": "--add-cpes-if-none",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Caminho absoluto ou relativo para gravar relatório. Vazio = console. Aceita `$(Build.ArtifactStagingDirectory)/grype.json`."
-    },
-    {
-      "name": "failOn",
-      "type": "pickList",
-      "label": "Falhar a partir da severidade (`--fail-on`)",
-      "required": false,
-      "defaultValue": "none",
-      "helpMarkDown": "`none`: apenas informar. `critical`, `high`, `medium`, `low` ou `negligible` fazem Grype retornar código 2 quando encontram uma vulnerabilidade no limiar.",
-      "options": {
-        "none": "none",
-        "negligible": "negligible",
-        "low": "low",
-        "medium": "medium",
-        "high": "high",
-        "critical": "critical"
-      }
+      "helpMarkDown": "Vazio = padrão nativo; true/false explícitos. ",
+      "groupName": "advanced"
     },
     {
       "name": "byCve",
-      "type": "boolean",
-      "label": "Orientar resultados por CVE (`--by-cve`)",
-      "required": false,
-      "defaultValue": "false",
-      "helpMarkDown": "Prefere CVE à identificação original quando possível."
-    },
-    {
-      "name": "onlyFixed",
-      "type": "boolean",
-      "label": "Somente vulnerabilidades com correção (`--only-fixed`)",
-      "required": false,
-      "defaultValue": "false",
-      "helpMarkDown": "Ignora resultados sem correção disponível. Não combinar com onlyNotFixed."
-    },
-    {
-      "name": "onlyNotFixed",
-      "type": "boolean",
-      "label": "Somente vulnerabilidades sem correção (`--only-notfixed`)",
-      "required": false,
-      "defaultValue": "false",
-      "helpMarkDown": "Ignora resultados corrigíveis. Não combinar com onlyFixed."
-    },
-    {
-      "name": "ignoreStates",
       "type": "string",
-      "label": "Ignorar estados (`--ignore-states`)",
+      "label": "--by-cve",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Lista separada por vírgula: `fixed,not-fixed,unknown,wont-fix`.",
-      "groupName": "advanced"
+      "helpMarkDown": "Vazio = padrão nativo; true/false explícitos. "
     },
     {
-      "name": "addCpesIfNone",
-      "type": "boolean",
-      "label": "Gerar CPEs ausentes (`--add-cpes-if-none`)",
-      "required": false,
-      "defaultValue": "false",
-      "helpMarkDown": "Cria CPEs para pacotes sem informações de CPE.",
-      "groupName": "advanced"
-    },
-    {
-      "name": "excludePaths",
+      "name": "config",
       "type": "multiLine",
-      "label": "Excluir caminhos (`--exclude`)",
+      "label": "--config",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Um glob por linha ou separado por ponto e vírgula. Exemplos `**/node_modules/**`.",
-      "groupName": "advanced"
-    },
-    {
-      "name": "scope",
-      "type": "pickList",
-      "label": "Escopo de camadas (`--scope`)",
-      "required": false,
-      "defaultValue": "squashed",
-      "helpMarkDown": "Camadas de imagens.",
-      "options": {
-        "squashed": "squashed",
-        "all-layers": "all-layers",
-        "deep-squashed": "deep-squashed"
-      },
-      "groupName": "advanced"
-    },
-    {
-      "name": "sortBy",
-      "type": "pickList",
-      "label": "Ordenação (`--sort-by`)",
-      "required": false,
-      "defaultValue": "risk",
-      "helpMarkDown": "Critério de ordenação.",
-      "options": {
-        "risk": "risk",
-        "package": "package",
-        "severity": "severity",
-        "epss": "epss",
-        "kev": "kev",
-        "vulnerability": "vulnerability"
-      },
-      "groupName": "advanced"
-    },
-    {
-      "name": "platform",
-      "type": "string",
-      "label": "Plataforma de imagem (`--platform`)",
-      "required": false,
-      "defaultValue": "",
-      "helpMarkDown": "Ex.: linux/amd64, linux/arm64.",
+      "helpMarkDown": "Valor nativo; múltiplos valores em linhas separadas ou array JSON. ",
       "groupName": "advanced"
     },
     {
       "name": "distro",
-      "type": "string",
-      "label": "Distribuição (`--distro`)",
+      "type": "multiLine",
+      "label": "--distro",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Ex.: alpine:3.20.",
+      "helpMarkDown": "Valor nativo; múltiplos valores em linhas separadas ou array JSON (quando suportado pelo subcomando).",
+      "groupName": "advanced"
+    },
+    {
+      "name": "exclude",
+      "type": "multiLine",
+      "label": "--exclude",
+      "required": false,
+      "defaultValue": "",
+      "helpMarkDown": "Valor nativo; múltiplos valores em linhas separadas ou array JSON. ",
+      "groupName": "advanced"
+    },
+    {
+      "name": "failOn",
+      "type": "string",
+      "label": "--fail-on",
+      "required": false,
+      "defaultValue": "",
+      "helpMarkDown": "Valor nativo; vazio = não enviar. "
+    },
+    {
+      "name": "file",
+      "type": "string",
+      "label": "--file",
+      "required": false,
+      "defaultValue": "",
+      "helpMarkDown": "Valor nativo; vazio = não enviar. "
+    },
+    {
+      "name": "from",
+      "type": "multiLine",
+      "label": "--from",
+      "required": false,
+      "defaultValue": "",
+      "helpMarkDown": "Valor nativo; múltiplos valores em linhas separadas ou array JSON. ",
+      "groupName": "advanced"
+    },
+    {
+      "name": "help",
+      "type": "string",
+      "label": "--help",
+      "required": false,
+      "defaultValue": "",
+      "helpMarkDown": "Vazio = padrão nativo; true/false explícitos. ",
+      "groupName": "advanced"
+    },
+    {
+      "name": "ignoreStates",
+      "type": "multiLine",
+      "label": "--ignore-states",
+      "required": false,
+      "defaultValue": "",
+      "helpMarkDown": "Valor nativo; múltiplos valores em linhas separadas ou array JSON. ",
       "groupName": "advanced"
     },
     {
       "name": "name",
       "type": "string",
-      "label": "Nome exibido (`--name`)",
+      "label": "--name",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Atribui nome ao alvo.",
+      "helpMarkDown": "Valor nativo; vazio = não enviar. ",
       "groupName": "advanced"
     },
     {
-      "name": "configFiles",
-      "type": "multiLine",
-      "label": "Arquivos de configuração (`--config`)",
+      "name": "onlyFixed",
+      "type": "string",
+      "label": "--only-fixed",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Um caminho por linha (ou separados por ponto e vírgula).",
+      "helpMarkDown": "Vazio = padrão nativo; true/false explícitos. "
+    },
+    {
+      "name": "onlyNotfixed",
+      "type": "string",
+      "label": "--only-notfixed",
+      "required": false,
+      "defaultValue": "",
+      "helpMarkDown": "Vazio = padrão nativo; true/false explícitos. ",
       "groupName": "advanced"
     },
     {
-      "name": "profiles",
+      "name": "output",
       "type": "multiLine",
-      "label": "Profiles de configuração (`--profile`)",
+      "label": "--output",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Um profile por linha.",
+      "helpMarkDown": "Valor nativo; múltiplos valores em linhas separadas ou array JSON. Ex.: table ou json=report.json."
+    },
+    {
+      "name": "platform",
+      "type": "string",
+      "label": "--platform",
+      "required": false,
+      "defaultValue": "",
+      "helpMarkDown": "Valor nativo; vazio = não enviar. ",
       "groupName": "advanced"
     },
     {
-      "name": "vexFiles",
+      "name": "profile",
       "type": "multiLine",
-      "label": "Documentos VEX (`--vex`)",
+      "label": "--profile",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Um VEX por linha.",
+      "helpMarkDown": "Valor nativo; múltiplos valores em linhas separadas ou array JSON. ",
+      "groupName": "advanced"
+    },
+    {
+      "name": "quiet",
+      "type": "string",
+      "label": "--quiet",
+      "required": false,
+      "defaultValue": "",
+      "helpMarkDown": "Vazio = padrão nativo; true/false explícitos. ",
+      "groupName": "advanced"
+    },
+    {
+      "name": "scope",
+      "type": "string",
+      "label": "--scope",
+      "required": false,
+      "defaultValue": "",
+      "helpMarkDown": "Valor nativo; vazio = não enviar. ",
+      "groupName": "advanced"
+    },
+    {
+      "name": "showSuppressed",
+      "type": "string",
+      "label": "--show-suppressed",
+      "required": false,
+      "defaultValue": "",
+      "helpMarkDown": "Vazio = padrão nativo; true/false explícitos. ",
+      "groupName": "advanced"
+    },
+    {
+      "name": "sortBy",
+      "type": "string",
+      "label": "--sort-by",
+      "required": false,
+      "defaultValue": "",
+      "helpMarkDown": "Valor nativo; vazio = não enviar. ",
       "groupName": "advanced"
     },
     {
       "name": "template",
       "type": "string",
-      "label": "Modelo Go (`--template`)",
+      "label": "--template",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Arquivo template quando format=template.",
-      "groupName": "advanced"
-    },
-    {
-      "name": "additionalFormats",
-      "type": "multiLine",
-      "label": "Formatos extras (`--output`)",
-      "required": false,
-      "defaultValue": "",
-      "helpMarkDown": "Formatos extras, separados por linha. Permite múltiplos `--output`.",
-      "groupName": "advanced"
-    },
-    {
-      "name": "showSuppressed",
-      "type": "boolean",
-      "label": "Mostrar achados suprimidos (`--show-suppressed`)",
-      "required": false,
-      "defaultValue": "false",
-      "helpMarkDown": "Apenas formato `table` único.",
-      "groupName": "advanced"
-    },
-    {
-      "name": "quiet",
-      "type": "boolean",
-      "label": "Modo silencioso (`--quiet`)",
-      "required": false,
-      "defaultValue": "false",
-      "helpMarkDown": "Reduz logs do Grype.",
+      "helpMarkDown": "Valor nativo; vazio = não enviar. ",
       "groupName": "advanced"
     },
     {
       "name": "verbose",
-      "type": "pickList",
-      "label": "Verboso (`-v`/`-vv`)",
-      "required": false,
-      "defaultValue": "0",
-      "helpMarkDown": "0=normal; 1=info; 2=debug.",
-      "options": {
-        "0": "0",
-        "1": "1",
-        "2": "2"
-      },
-      "groupName": "advanced"
-    },
-    {
-      "name": "dbAutoUpdate",
-      "type": "boolean",
-      "label": "Atualizar banco de CVEs",
-      "required": false,
-      "defaultValue": "true",
-      "helpMarkDown": "`false` configura GRYPE_DB_AUTO_UPDATE=false. Banco local deve existir.",
-      "groupName": "advanced"
-    },
-    {
-      "name": "dbCacheDir",
       "type": "string",
-      "label": "Pasta de cache do banco",
+      "label": "--verbose",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Define GRYPE_DB_CACHE_DIR; persista em agentes privados se necessário.",
+      "helpMarkDown": "Valor nativo; vazio = não enviar. Contador inteiro não negativo.",
+      "groupName": "advanced"
+    },
+    {
+      "name": "version",
+      "type": "string",
+      "label": "--version",
+      "required": false,
+      "defaultValue": "",
+      "helpMarkDown": "Vazio = padrão nativo; true/false explícitos. ",
+      "groupName": "advanced"
+    },
+    {
+      "name": "vex",
+      "type": "multiLine",
+      "label": "--vex",
+      "required": false,
+      "defaultValue": "",
+      "helpMarkDown": "Valor nativo; múltiplos valores em linhas separadas ou array JSON. ",
+      "groupName": "advanced"
+    },
+    {
+      "name": "load",
+      "type": "string",
+      "label": "--load",
+      "required": false,
+      "defaultValue": "",
+      "helpMarkDown": "Vazio = padrão nativo; true/false explícitos. ",
+      "groupName": "advanced"
+    },
+    {
+      "name": "packages",
+      "type": "string",
+      "label": "--packages",
+      "required": false,
+      "defaultValue": "",
+      "helpMarkDown": "Vazio = padrão nativo; true/false explícitos. ",
+      "groupName": "advanced"
+    },
+    {
+      "name": "vulns",
+      "type": "string",
+      "label": "--vulns",
+      "required": false,
+      "defaultValue": "",
+      "helpMarkDown": "Vazio = padrão nativo; true/false explícitos. ",
+      "groupName": "advanced"
+    },
+    {
+      "name": "broadCpeMatching",
+      "type": "string",
+      "label": "--broad-cpe-matching",
+      "required": false,
+      "defaultValue": "",
+      "helpMarkDown": "Vazio = padrão nativo; true/false explícitos. ",
+      "groupName": "advanced"
+    },
+    {
+      "name": "ecosystem",
+      "type": "string",
+      "label": "--ecosystem",
+      "required": false,
+      "defaultValue": "",
+      "helpMarkDown": "Valor nativo; vazio = não enviar. ",
+      "groupName": "advanced"
+    },
+    {
+      "name": "fixedState",
+      "type": "multiLine",
+      "label": "--fixed-state",
+      "required": false,
+      "defaultValue": "",
+      "helpMarkDown": "Valor nativo; múltiplos valores em linhas separadas ou array JSON. ",
+      "groupName": "advanced"
+    },
+    {
+      "name": "limit",
+      "type": "string",
+      "label": "--limit",
+      "required": false,
+      "defaultValue": "",
+      "helpMarkDown": "Valor nativo; vazio = não enviar. ",
+      "groupName": "advanced"
+    },
+    {
+      "name": "modifiedAfter",
+      "type": "string",
+      "label": "--modified-after",
+      "required": false,
+      "defaultValue": "",
+      "helpMarkDown": "Valor nativo; vazio = não enviar. ",
+      "groupName": "advanced"
+    },
+    {
+      "name": "pkg",
+      "type": "multiLine",
+      "label": "--pkg",
+      "required": false,
+      "defaultValue": "",
+      "helpMarkDown": "Valor nativo; múltiplos valores em linhas separadas ou array JSON. ",
+      "groupName": "advanced"
+    },
+    {
+      "name": "provider",
+      "type": "multiLine",
+      "label": "--provider",
+      "required": false,
+      "defaultValue": "",
+      "helpMarkDown": "Valor nativo; múltiplos valores em linhas separadas ou array JSON. ",
+      "groupName": "advanced"
+    },
+    {
+      "name": "publishedAfter",
+      "type": "string",
+      "label": "--published-after",
+      "required": false,
+      "defaultValue": "",
+      "helpMarkDown": "Valor nativo; vazio = não enviar. ",
+      "groupName": "advanced"
+    },
+    {
+      "name": "vuln",
+      "type": "multiLine",
+      "label": "--vuln",
+      "required": false,
+      "defaultValue": "",
+      "helpMarkDown": "Valor nativo; múltiplos valores em linhas separadas ou array JSON. ",
+      "groupName": "advanced"
+    },
+    {
+      "name": "id",
+      "type": "multiLine",
+      "label": "--id",
+      "required": false,
+      "defaultValue": "",
+      "helpMarkDown": "Valor nativo; múltiplos valores em linhas separadas ou array JSON. ",
       "groupName": "advanced"
     },
     {
@@ -358,12 +409,12 @@
       "groupName": "advanced"
     },
     {
-      "name": "additionalArguments",
+      "name": "options",
       "type": "multiLine",
-      "label": "Argumentos extras (sem shell)",
+      "label": "Opções nativas adicionais",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Opções não expostas ou específicas de `grype db`. Aceita aspas para preservar espaços. Não informe segredos, use variáveis secretas.",
+      "helpMarkDown": "Objeto JSON de propriedades camelCase para flags futuras. Não repita propriedades já configuradas.",
       "groupName": "advanced"
     }
   ]
