@@ -8,14 +8,14 @@ steps:
 
 - task: GrypeScan@0
   inputs:
-    sourceType: dir
-    target: '$(Build.SourcesDirectory)'
-    format: sarif
-    outputFile: '$(Build.ArtifactStagingDirectory)/grype.sarif'
+    workingDirectory: '$(Build.SourcesDirectory)'
+    target: 'dir:.'
+    output: sarif
+    file: '$(Build.ArtifactStagingDirectory)/grype.sarif'
     failOn: critical
     generateSbom: true
     sbomFile: '$(Build.ArtifactStagingDirectory)/sbom.syft.json'
-    excludePaths: |
+    exclude: |
       **/node_modules/**
       **/.git/**
 

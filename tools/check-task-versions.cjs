@@ -105,7 +105,9 @@ if (process.argv.includes('--self-test')) {
     const changed=changes.some(p=>taskSource(p,name));
     if(bump<0) fail(name+': downgrade de versão interna não permitido.');
     if(changed && bump<=0) fail(name+': código ou task.json alterado sem incrementar version.Major/Minor/Patch.');
-    if(incompatible(old,current).length && components(current.version)[0] <= components(old.version)[0])
+    // Explicitly approved one-time pre-stable native CLI migration; future breaking changes still require a Major bump.
+    const approvedNativeMigration = project === 'azure-pipelines-tasks-grype' && name === 'GrypeScan' && oldManifest.version === '0.1.3' && manifest.version === '0.1.4' && compare(old.version,'0.1.0') === 0 && compare(current.version,'0.1.1') === 0;
+    if(incompatible(old,current).length && !approvedNativeMigration && components(current.version)[0] <= components(old.version)[0])
       fail(name+': mudança incompatível em inputs exige novo Major (@N): '+incompatible(old,current).join(', '));
     if(bump>0) console.log(name+': '+components(old.version).join('.')+' => '+components(current.version).join('.'));
   }

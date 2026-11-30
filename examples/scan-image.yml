@@ -16,14 +16,14 @@ steps:
 - task: GrypeScan@0
   displayName: Scan Grype em imagem ACR
   inputs:
-    sourceType: docker
-    target: 'meuacr.azurecr.io/app:$(Build.BuildId)'
-    format: json
-    outputFile: '$(Build.ArtifactStagingDirectory)/grype.json'
+    target: 'docker:meuacr.azurecr.io/app:$(Build.BuildId)'
+    output: json
+    file: '$(Build.ArtifactStagingDirectory)/grype.json'
     failOn: high
     byCve: true
     onlyFixed: true
-    dbAutoUpdate: true
+  env:
+    GRYPE_DB_AUTO_UPDATE: 'true'
 
 - task: PublishBuildArtifacts@1
   condition: always()

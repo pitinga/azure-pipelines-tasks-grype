@@ -38,12 +38,16 @@
 2. Reexecutar para validar cache, variáveis e PATH entre tasks do mesmo job.
 3. Testar Windows x64 e macOS arm64 na matrix com downloads reais (não apenas testes de mocks).
 4. Fazer scan de `dir:.`, imagem Docker/ACR, SBOM Syft JSON e JAR usando `file:` ou diretório.
-5. Verificar `format: table/json/sarif`, arquivo de saída, Syft SBOM, output/artefatos.
-6. Validar `failOn: none` e `failOn: high`, com exit status 2 para findings.
-7. Validar `onlyFixed`, `ignoreStates`, `excludePaths`, VEX, arquivos de configuração, banco offline.
+5. Verificar `output: table/json/sarif`, arquivo de saída, Syft SBOM, output/artefatos.
+6. Validar omissão de `failOn` e `failOn: high`, com exit status 2 para findings.
+7. Validar `onlyFixed`, `ignoreStates`, `exclude`, VEX, arquivos de configuração, banco offline.
 8. Publicar VSIX inicialmente como privado e executar smoke test no Azure Pipelines real.
 9. Após homologação, definir versão de publicação, atualizar README e configurar tag + GitHub Release com VSIX.
 
 ## GitHub
 
-O diretório foi preparado para o futuro repositório `pitinga/azure-pipelines-tasks-grype`, branch `main`, mas **não pressupõe que o repositório já exista**.
+O repositório `pitinga/azure-pipelines-tasks-grype` usa CI Node24 e GitHub Release independente do Marketplace.
+
+## Contrato nativo (0.1.4)
+
+Propriedades camelCase correspondem mecanicamente às flags nativas, incluindo subcomandos. Sem aliases legados. Flags ausentes são omitidas; booleanos explícitos são preservados. Valores e validações de domínio são delegados ao Grype. `command`, `arguments` e `target` representam a invocação. `options` é um objeto JSON para flags futuras. `env` é a configuração nativa do Azure Pipelines. A geração Syft encaminha `from`, `exclude`, `scope`, `platform` e `name` quando explicitamente informados; configurações Grype não são reinterpretadas como configurações Syft.
