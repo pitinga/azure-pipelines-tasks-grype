@@ -51,3 +51,10 @@ O repositório `pitinga/azure-pipelines-tasks-grype` usa CI Node24 e GitHub Rele
 ## Contrato nativo (0.1.4)
 
 Propriedades camelCase correspondem mecanicamente às flags nativas, incluindo subcomandos. Sem aliases legados. Flags ausentes são omitidas; booleanos explícitos são preservados. Valores e validações de domínio são delegados ao Grype. `command`, `arguments` e `target` representam a invocação. `options` é um objeto JSON para flags futuras. `env` é a configuração nativa do Azure Pipelines. A geração Syft encaminha `from`, `exclude`, `scope`, `platform` e `name` (como `--source-name`) quando explicitamente informados; configurações Grype não são reinterpretadas como configurações Syft.
+
+## Revisão 0.1.5
+
+- `all` expõe `grype config locations --all=true` (38 flags).
+- Cache Grype/Syft: SHA-256 do executável extraído, revalidado a cada uso; marcadores legados ou inválidos exigem reinstalação.
+- CI Linux verifica inventário da CLI real 0.122.0, incluindo controles positivos e negativos do parser; smoke manual verifica a versão selecionada.
+- Banner dinâmico e identificação de relatórios novos/atualizados inclusive no exit 2; proteção por caminho canônico e inode contra sobrescrita de entradas explícitas.

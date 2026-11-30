@@ -33,6 +33,14 @@ jobs:
           node tools/check-task-versions.cjs
       - name: Test
         run: npm run check
+      - name: Verify real Grype CLI contract (pinned baseline)
+        if: matrix.os == 'ubuntu-latest'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GRYPE_VERSION_REQUESTED: '0.122.0'
+          SYFT_VERSION_REQUESTED: '1.57.2'
+          SMOKE_FULL_SCAN: 'false'
+        run: node tools/smoke-real.js
   package:
     runs-on: ubuntu-latest
     needs: validate
