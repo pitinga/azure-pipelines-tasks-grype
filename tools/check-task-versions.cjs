@@ -34,6 +34,8 @@ const compare = (a,b) => {
 };
 const taskSource = (p,name) => {
   const prefix = (isGit ? 'tasks/' : '') + name + '/';
+  // Installer-only library is not packaged in GrypeScan.
+  if(project==='azure-pipelines-tasks-grype' && p==='lib/installer.js') return name==='GrypeInstaller';
   return p === prefix + 'task.json' || p === prefix + 'index.js' ||
     p === prefix + 'index.cjs' || p.startsWith(prefix + 'lib/') ||
     p.startsWith(sharedPrefix);
@@ -67,6 +69,10 @@ function selfTest() {
   assert.equal(compare({Major:0,Minor:2,Patch:0},{Major:0,Minor:1,Patch:9}),1);
   assert.equal(compare('1.0.0','0.99.99'),1);
   assert.ok(taskSource((isGit?'tasks/':'')+tasks[0]+'/task.json',tasks[0]));
+  if(project==='azure-pipelines-tasks-grype'){
+    assert.ok(taskSource('lib/installer.js','GrypeInstaller'));
+    assert.ok(!taskSource('lib/installer.js','GrypeScan'));
+  }
   assert.ok(!packageSource('README.md'));
   assert.ok(packageSource('LICENSE'));
   assert.deepEqual(incompatible({inputs:[{name:'a',type:'string',required:false}]},{inputs:[]}),['a removido']);

@@ -11,6 +11,7 @@ jobs:
   validate:
     name: Verify Node24 (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -27,6 +28,7 @@ jobs:
       - name: Verify runtime
         run: node -e "if(process.versions.node.split('.')[0]!=='24')process.exit(1)"
       - name: Validate task and extension version governance
+        shell: bash
         env:
           VERSION_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
@@ -34,8 +36,7 @@ jobs:
           node tools/check-task-versions.cjs
       - name: Test
         run: npm run check
-      - name: Verify real Grype CLI contract (pinned baseline)
-        if: matrix.os == 'ubuntu-latest'
+      - name: Verify concurrent real Grype and Syft installs and CLI contract (pinned baseline)
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GRYPE_VERSION_REQUESTED: '0.122.0'

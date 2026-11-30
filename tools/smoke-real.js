@@ -5,6 +5,8 @@ const os = require('node:os');
 const path = require('node:path');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
+const { spawn } = require('node:child_process');
+const assert = require('node:assert/strict');
 const { installTool } = require('../lib/installer');
 const { execute } = require('../lib/cli');
 const { verify } = require('./check-grype-contract');
@@ -21,7 +23,28 @@ async function main() {
     };
     const binaries = {};
     for (const tool of ['grype', 'syft']) {
-      const found = await installTool(tool, versions[tool], directory);
+      // Resolve once, then install the exact same release in two independent Node processes.
+      const resolved=await require('../lib/installer').resolveRelease(tool,versions[tool]);
+      const pinned=resolved.tag_name.slice(1);
+      const worker=()=>new Promise((resolve,reject)=>{
+        const child=spawn(process.execPath,[__filename,'--install-worker',tool,pinned,directory],{stdio:['ignore','pipe','pipe']});
+        let out='',err='';
+        child.stdout.on('data',b=>out+=b);child.stderr.on('data',b=>err+=b);
+        child.once('error',reject);
+        child.once('close',code=>{
+          console.log(out);if(err)console.error(err);
+          if(code!==0)return reject(Error('Install worker failed: '+code));
+          try{resolve(JSON.parse(out.split(/\r?\n/).find(x=>x.startsWith('INSTALL_RESULT ')).slice(15)));}catch(e){reject(e);}
+        });
+      });
+      const results=await Promise.allSettled([worker(),worker()]);
+      if(results.some(x=>x.status==='rejected'))throw results.find(x=>x.status==='rejected').reason;
+      const installs=results.map(x=>x.value);
+      assert.equal(installs.filter(x=>!x.cached).length,1);
+      assert.equal(installs.filter(x=>x.cached).length,1);
+      assert.equal(installs[0].binary,installs[1].binary);
+      const found=installs[0];
+      console.log('PASS: '+tool+' concurrent install: one download and one verified cache reuse.');
       binaries[tool] = found.binary;
       await execute(found.binary, ['version']);
       console.log(`PASS: ${tool} ${found.version} ${process.platform}/${process.arch} (checksum verificado).`);
@@ -46,7 +69,9 @@ async function main() {
   }
 }
 
-if (require.main === module) main().catch(error => {
+if (require.main === module) (process.argv[2]==='--install-worker'
+  ? installTool(process.argv[3],process.argv[4],process.argv[5]).then(x=>console.log('INSTALL_RESULT '+JSON.stringify(x)))
+  : main()).catch(error => {
   console.error(`ERRO no smoke test: ${error.message}`);
   process.exitCode = 1;
 });
