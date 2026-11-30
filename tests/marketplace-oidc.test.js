@@ -65,3 +65,16 @@ test('Removed legacy publication mode is rejected before authentication',()=>{
  assert.equal(result.status,1);
  assert.match(result.stderr,/Unknown mode/);
 });
+
+test('TFX nonzero exit reports sanitized stderr before parsing stdout',()=>{
+ const m=require('../vss-extension.json');
+ const output=JSON.stringify({extensionName:m.id,publisher:{publisherName:m.publisher},versions:[]});
+ const read=token=>({status:token==='session-test'?0:1,output});
+ let calls=0;
+ assert.throws(()=>publishVerified('session-test','test.vsix',read,()=>{
+  calls++;return {status:1,output:'not JSON',stderr:'Error: HTTP 403 extension is locked; session-test\nAuthorization: Bearer session-test\nhttps://example.test/?token=session-test'};
+ }),e=>e.message.includes('exit 1')&&e.message.includes('403')&&e.message.includes('locked')&&!e.message.includes('session-test')&&!e.message.includes('example.test'));
+ assert.equal(calls,1);
+ assert.throws(()=>publishVerified('session-test','test.vsix',read,()=>({status:0,output:'not JSON',stderr:''})),/not confirmed.*exit 0/);
+ assert.throws(()=>publishVerified('session-test','test.vsix',read,()=>({status:0,output:'null',stderr:''})),/not confirmed.*exit 0/);
+});
