@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {exchange,checkTfx}=require('../.github/scripts/marketplace-oidc-probe.cjs');
+const {exchange,checkTfx,publishVerified}=require('../.github/scripts/marketplace-oidc-probe.cjs');
 const env={GITHUB_ACTIONS:'true',GITHUB_REF:'refs/heads/main',GITHUB_REPOSITORY:'pitinga/azure-pipelines-tasks-grype',ACTIONS_ID_TOKEN_REQUEST_URL:'https://example.test/token?existing=1',ACTIONS_ID_TOKEN_REQUEST_TOKEN:'request-secret'};
 test('OIDC probe exchanges exact audience and publisher and masks both credentials',async()=>{
  const calls=[],masked=[];
@@ -20,4 +20,27 @@ test('TFX probe distinguishes authentication from public anonymous reads',()=>{
  checkTfx('session',token=>({status:token==='session'?0:1,output}));
  assert.throws(()=>checkTfx('session',()=>({status:0,output})),/inconclusive/);
  assert.throws(()=>checkTfx('session',()=>({status:1,output:''})),/failed/);
+});
+
+test('Publication rejects an already present version and never calls submit',()=>{
+ const output=JSON.stringify({extensionName:'azure-pipelines-tasks-grype',publisher:{publisherName:'pitinga'},versions:[{version:require('../vss-extension.json').version}]});
+ const read=token=>({status:token==='session'?0:1,output});
+ assert.throws(()=>publishVerified('session','test.vsix',read,()=>assert.fail('must not publish')),/already exists/);
+});
+test('Publication requires explicit valid confirmation from TFX',()=>{
+ const output=JSON.stringify({extensionName:'azure-pipelines-tasks-grype',publisher:{publisherName:'pitinga'},versions:[{version:'0.1.3'}]});
+ const read=token=>({status:token==='session'?0:1,output});
+ let called=0;
+ publishVerified('session','test.vsix',read,(token,pkg)=>{called++;assert.equal(token,'session');assert.equal(pkg,'test.vsix');return {status:0,output:'{"published":true}'};});
+ assert.equal(called,1);
+ assert.throws(()=>publishVerified('session','test.vsix',read,()=>({status:0,output:'{"published":false}'})),/not confirmed/);
+});
+test('TFX tool dependencies are isolated and locked to audited versions',()=>{
+ const pkg=require('../.github/tools/tfx/package.json'),lock=require('../.github/tools/tfx/package-lock.json');
+ assert.equal(pkg.dependencies['tfx-cli'],'0.24.2');
+ for(const [name,version] of Object.entries(pkg.overrides)){
+  const entries=Object.entries(lock.packages).filter(([key])=>key.endsWith('/'+name));
+  assert.ok(entries.length);
+  for(const [,entry] of entries)assert.equal(entry.version,version);
+ }
 });
