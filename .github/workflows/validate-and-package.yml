@@ -41,6 +41,36 @@ jobs:
           SYFT_VERSION_REQUESTED: '1.57.2'
           SMOKE_FULL_SCAN: 'false'
         run: node tools/smoke-real.js
+  tfx-audit:
+    name: TFX dependency audit (no credentials)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Resolve and audit TFX dependency tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tfx-audit"
+          cd "$RUNNER_TEMP/tfx-audit"
+          printf '%s\n' '{"name":"tfx-ci-audit","version":"1.0.0","private":true,"dependencies":{"tfx-cli":"0.24.2"}}' > package.json
+          npm install --ignore-scripts --no-fund --no-audit
+          npm audit --json > audit.json || test -s audit.json
+          node -e "const a=require('./audit.json');if(a.error||!a.vulnerabilities)throw Error('Invalid audit report');console.log(JSON.stringify(a,null,2))"
+          npm ls glob --all || true
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tfx-dependency-audit
+          path: |
+            ${{ runner.temp }}/tfx-audit/audit.json
+            ${{ runner.temp }}/tfx-audit/package-lock.json
+          if-no-files-found: error
+          retention-days: 7
   package:
     runs-on: ubuntu-latest
     needs: validate
