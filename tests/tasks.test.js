@@ -284,9 +284,10 @@ test('Future native flags and validation without restrictive value allowlists',(
  for(const input of [{verbose:'-1'},{onlyFixed:'wrong'},{options:'{"fail-on":"high"}'},{output:'json',options:'{"output":"table"}'},{command:'db --help'}])assert.throws(()=>buildArgs(...config(input)));
 });
 test('Syft cataloging constraints reach Syft; Grype scans resulting SBOM',()=>{
- const plan=buildArgs(...config({target:'registry:alpine:latest',from:'registry',exclude:'a\nb',scope:'all-layers',platform:'linux/arm64',output:'json',failOn:'high'}));
+ const plan=buildArgs(...config({target:'registry:alpine:latest',from:'registry',exclude:'a\nb',scope:'all-layers',platform:'linux/arm64',name:'My source',output:'json',failOn:'high'}));
  const result=syftPlan(plan,'bom.json');
- for(const arg of ['--from=registry','--exclude=a','--exclude=b','--scope=all-layers','--platform=linux/arm64','--output=syft-json=bom.json'])assert.ok(result.syftArgs.includes(arg));
+ for(const arg of ['--from=registry','--exclude=a','--exclude=b','--scope=all-layers','--platform=linux/arm64','--source-name=My source','--output=syft-json=bom.json'])assert.ok(result.syftArgs.includes(arg));
+ assert.deepEqual(buildArgs(...config({command:'db search',distro:'alpine:3.20\ndebian:12'})).args,['db','search','--distro=alpine:3.20','--distro=debian:12']);
  assert.deepEqual(result.grypeArgs,['--fail-on=high','--output=json','--','sbom:bom.json']);
  assert.throws(()=>syftPlan(buildArgs(...config({command:'db status'})),'bom.json'));
 });

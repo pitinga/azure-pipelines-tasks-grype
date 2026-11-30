@@ -38,7 +38,7 @@ Unspecified flags are omitted; explicit true and false are sent. Strings are nat
 | `addCpesIfNone` | `--add-cpes-if-none` | true / false |
 | `byCve` | `--by-cve` | true / false |
 | `config` | `--config` | Value(s) |
-| `distro` | `--distro` | Native value |
+| `distro` | `--distro` | Value(s), depending on subcommand |
 | `exclude` | `--exclude` | Value(s) |
 | `failOn` | `--fail-on` | Native value |
 | `file` | `--file` | Native value |
@@ -84,8 +84,8 @@ Some flags are subcommand-specific. For example:
 - task: GrypeScan@0
   displayName: Search CVE
   inputs:
-    command: 'db search vuln'
-    arguments: '["CVE-2021-44228"]'
+    command: 'db search'
+    vuln: 'CVE-2021-44228'
     output: json
 ```
 
@@ -100,7 +100,7 @@ Use `command` for subcommand tokens (space-separated or JSON array), `arguments`
 | `sbomFile` | Persist generated Syft JSON; omit to use and clean up a temporary file. |
 | `command`, `arguments`, `target`, `options` | Native invocation structure and future options. |
 
-With generateSbom, explicit from, exclude, scope, platform and name options go to Syft, not Grype; Grype-specific config/profile and other flags apply to the Grype scan only. Use SYFT_* environment variables for independent Syft configuration. Do not use a report path equal to the target or generated SBOM. Use step-level `env` for GRYPE_DB_AUTO_UPDATE, GRYPE_DB_CACHE_DIR and other native environment settings. Use native Azure YAML step properties (displayName, condition, continueOnError, timeoutInMinutes, env, enabled, name); dependsOn is a job/stage property, not a task input. Install and authenticate registries in the same job before scanning.
+With generateSbom, explicit from, exclude, scope, platform and name (mapped to Syft's --source-name) options go to Syft, not Grype; Grype-specific config/profile and other flags apply to the Grype scan only. Use SYFT_* environment variables for independent Syft configuration. Do not use a report path equal to the target or generated SBOM. Use step-level `env` for GRYPE_DB_AUTO_UPDATE, GRYPE_DB_CACHE_DIR and other native environment settings. Use native Azure YAML step properties (displayName, condition, continueOnError, timeoutInMinutes, env, enabled, name); dependsOn is a job/stage property, not a task input. Install and authenticate registries in the same job before scanning.
 
 ## Installer
 

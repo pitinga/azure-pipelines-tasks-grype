@@ -90,11 +90,11 @@
     },
     {
       "name": "distro",
-      "type": "string",
+      "type": "multiLine",
       "label": "--distro",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Valor nativo; vazio = não enviar. ",
+      "helpMarkDown": "Valor nativo; múltiplos valores em linhas separadas ou array JSON (quando suportado pelo subcomando).",
       "groupName": "advanced"
     },
     {

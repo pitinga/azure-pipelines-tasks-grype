@@ -9,7 +9,7 @@ const {locate,execute}=require('./lib/cli');
 // Native CLI contract shared with gradle-plugin-grype. No semantic aliases.
 const NATIVE=["addCpesIfNone","byCve","config","distro","exclude","failOn","file","from","help","ignoreStates","name","onlyFixed","onlyNotfixed","output","platform","profile","quiet","scope","showSuppressed","sortBy","template","verbose","version","vex","load","packages","vulns","broadCpeMatching","ecosystem","fixedState","limit","modifiedAfter","pkg","provider","publishedAfter","vuln","id"];
 const BOOLEAN=new Set(["addCpesIfNone","byCve","help","onlyFixed","onlyNotfixed","quiet","showSuppressed","version","load","packages","vulns","broadCpeMatching"]);
-const REPEAT=new Set(["config","exclude","from","ignoreStates","output","profile","vex","fixedState","pkg","provider","vuln","id"]);
+const REPEAT=new Set(["config","distro","exclude","from","ignoreStates","output","profile","vex","fixedState","pkg","provider","vuln","id"]);
 function nativeName(name){
  if(!/^[a-z][a-zA-Z0-9]*$/.test(name))throw new Error('Use camelCase Grype properties: '+name);
  return name.replace(/[A-Z]/g,c=>'-'+c.toLowerCase());
@@ -68,7 +68,7 @@ function syftPlan(plan,sbomPath){
  if(plan.command.length||!plan.target||plan.positional.length!==1||String(plan.target).startsWith('sbom:')||['help','version'].some(n=>String(plan.opts.get(n))==='true'))
   throw new Error('generateSbom requires a single non-SBOM scan target');
  const catalog=new Set(['from','exclude','scope','platform','name']);
- const syftArgs=[...[...plan.opts].filter(([n])=>catalog.has(n)).flatMap(([n,v])=>flagArgs(n,v)),'--output=syft-json='+sbomPath,'--',plan.target];
+ const syftArgs=[...[...plan.opts].filter(([n])=>catalog.has(n)).flatMap(([n,v])=>flagArgs(n==='name'?'sourceName':n,v)),'--output=syft-json='+sbomPath,'--',plan.target];
  // Cataloging flags belong to Syft once Grype is given a finished SBOM.
  const grypeArgs=[...[...plan.opts].filter(([n])=>!catalog.has(n)).flatMap(([n,v])=>flagArgs(n,v)),'--','sbom:'+sbomPath];
  return {syftArgs,grypeArgs};
