@@ -37,13 +37,42 @@ function tfxRun(args,token){
  const cli=resolve(__dirname,'../tools/tfx/node_modules/tfx-cli/_build/tfx-cli.js');
  const result=spawnSync(process.execPath,[cli,...args,'--publisher',manifest.publisher,'--auth-type','pat','--token',token,'--no-prompt','--json','--service-url',MARKETPLACE],{shell:false,encoding:'utf8',timeout:120000,maxBuffer:4*1024*1024,env});
  if(result.error||result.status===null)throw new Error('TFX command could not execute.');
- return {status:result.status,output:result.stdout||''};
+ return {status:result.status,output:result.stdout||'',stderr:result.stderr||''};
+}
+// Keep diagnostics bounded; never print raw TFX output, headers, URLs or credentials.
+function tfxDiagnostic(r,credential){
+ const secrets=[credential,process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN,process.env.GITHUB_TOKEN,process.env.GH_TOKEN].filter(validToken);
+ function redact(raw){
+  let s=String(raw||'').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g,'');
+  for(const value of secrets){
+   for(const variant of [value,encodeURIComponent(value),Buffer.from(value).toString('base64'),Buffer.from(':'+value).toString('base64')]){
+    if(variant)s=s.split(variant).join('[REDACTED]');
+   }
+  }
+  return s.replace(/https?:\/\/[^\s"'<>]+/gi,'[URL]')
+   .replace(/\b(?:Bearer|Basic|FederatedToken)\s+\S+/gi,'[AUTH REDACTED]')
+   .replace(/\b[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g,'[JWT REDACTED]')
+   .replace(/[A-Za-z0-9_+/=-]{32,}/g,'[VALUE REDACTED]');
+ }
+ const details=[];
+ for(const [stream,raw] of [['stderr',r.stderr],['stdout',r.output]]){
+  const s=redact(raw);
+  for(const line of s.split(/[\r\n]+/)){
+   if(!/\b(error|failed|failure|forbidden|unauthori[sz]ed|denied|locked|unpublished|permission|validation|conflict|exception|HTTP|status code)\b/i.test(line))continue;
+   // Omit potentially credential-bearing records instead of attempting to parse arbitrary objects.
+   if(/authorization|credential|cookie|password|secret|token|api[-_ ]?key|::|[{}]/i.test(line))continue;
+   const safe=line.replace(/[\x00-\x1f\x7f-\x9f]/g,' ').trim().slice(0,400);
+   if(safe&&details.length<4)details.push(stream+': '+safe);
+  }
+ }
+ const http=[...new Set((redact(r.stderr)+'\n'+redact(r.output)).match(/\b(?:HTTP(?:\/\d(?:\.\d)?)?\s+|status(?: code)?[:= ]+|(?:error|request)\s*\()([45]\d\d)\b/gi)||[])].slice(0,4);
+ return 'exit '+(Number.isInteger(r.status)?r.status:'unknown')+(http.length?'; '+http.join(', '):'')+(details.length?'; '+details.join(' | '):'; no safe error detail (stdout '+Buffer.byteLength(r.output||'')+' bytes, stderr '+Buffer.byteLength(r.stderr||'')+' bytes)');
 }
 function tfxShow(token){return tfxRun(['extension','show','--extension-id',manifest.id],token);}
 function tfxPublish(token,pkg){return tfxRun(['extension','publish','--vsix',pkg,'--no-wait-validation'],token);}
 function checkTfx(credential,read=tfxShow){
  const good=read(credential);
- if(good.status!==0)throw new Error('TFX read-only request with temporary credential failed (exit '+good.status+').');
+ if(good.status!==0)throw new Error('TFX read-only request with temporary credential failed ('+tfxDiagnostic(good,credential)+').');
  const bad=read('invalid-oidc-probe-'+randomUUID());
  if(bad.status===0)throw new Error('TFX result inconclusive: public extension is also readable with an invalid credential. Publication compatibility is not proven.');
  let result;
@@ -58,9 +87,10 @@ function publishVerified(credential,pkg,read=tfxShow,submit=tfxPublish){
  if(!Array.isArray(extension.versions))throw new Error('Marketplace version inventory missing; refusing to publish.');
  if(extension.versions.some(v=>v.version===manifest.version))throw new Error('Version '+manifest.version+' already exists in Marketplace; no submission attempted.');
  const r=submit(credential,pkg);
+ if(r.status!==0)throw new Error('TFX publication failed ('+tfxDiagnostic(r,credential)+'); check Marketplace before retrying.');
  let result;
- try{result=JSON.parse(r.output);}catch{throw new Error('TFX publication result not confirmed; check Marketplace before retrying.');}
- if(r.status!==0||result.published!==true)throw new Error('TFX publication not confirmed; check Marketplace before retrying.');
+ try{result=JSON.parse(r.output);}catch{throw new Error('TFX publication result not confirmed ('+tfxDiagnostic(r,credential)+'); check Marketplace before retrying.');}
+ if(result?.published!==true)throw new Error('TFX publication not confirmed ('+tfxDiagnostic(r,credential)+'); check Marketplace before retrying.');
  console.log('Marketplace submission accepted. Marketplace security verification is separate.');
 }
 async function main(){
