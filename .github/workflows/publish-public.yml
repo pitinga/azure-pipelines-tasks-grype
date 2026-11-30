@@ -1,14 +1,41 @@
 name: Publish to Marketplace (manual)
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'OIDC authentication probe (read-only) or existing manual PAT publication'
+        type: choice
+        options: [oidc-probe, publish-pat]
+        default: oidc-probe
+        required: true
 permissions:
   contents: read
 concurrency:
   group: marketplace-manual
   cancel-in-progress: false
 jobs:
+  oidc-probe:
+    if: github.ref == 'refs/heads/main' && inputs.mode == 'oidc-probe'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: marketplace-production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install pinned TFX CLI
+        run: npm install --no-save --package-lock=false tfx-cli@0.24.2
+      - name: Verify OIDC exchange and TFX read-only authentication
+        run: node .github/scripts/marketplace-oidc-probe.cjs
   release:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && inputs.mode == 'publish-pat'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
