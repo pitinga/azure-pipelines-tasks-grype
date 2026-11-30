@@ -126,3 +126,7 @@ CI validates Node24 on Linux, Windows and macOS and packages the VSIX with MIT l
 ## 0.1.5 improvements
 
 The installer rehashes cached executables using SHA-256 recorded after verified extraction; legacy or invalid markers trigger reinstall. GrypeScan logs its internal version, the actual CLI version, Node.js and agent version (Syft when used). Explicit output files are checked against canonical input paths and hard links before execution; newly written reports are logged on success or vulnerability threshold exit 2. The pinned real CLI contract is checked in Linux CI against 0.122.0, and the manual smoke workflow checks selected versions for drift. All 0.1.4 inputs, GUIDs and Major @0 are preserved.
+
+## Marketplace OIDC pilot
+
+The manual `publish-public.yml` workflow defaults to `oidc-probe`, a read-only test in the `marketplace-production` environment on `main`. Configure the Marketplace trusted publishing policy for that workflow and restrict the GitHub environment to `main`. The probe requests a GitHub OIDC token, exchanges it for a short-lived Marketplace credential and attempts `tfx extension show` with a negative control. No publication occurs in probe mode; success does not establish write access. The explicit `publish-pat` mode retains existing publication until OIDC publishing compatibility is established. Do not remove the existing PAT yet.
