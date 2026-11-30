@@ -1,0 +1,15 @@
+{
+  "name": "grype-tfx-ci-tools",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "dependencies": {
+    "tfx-cli": "0.24.2"
+  },
+  "overrides": {
+    "glob": "13.0.7",
+    "minimatch": "11.0.1"
+  }
+}

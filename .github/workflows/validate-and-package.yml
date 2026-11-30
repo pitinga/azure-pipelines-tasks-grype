@@ -42,7 +42,7 @@ jobs:
           SMOKE_FULL_SCAN: 'false'
         run: node tools/smoke-real.js
   tfx-audit:
-    name: TFX dependency audit (no credentials)
+    name: TFX corrected dependency candidate (no credentials)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -52,23 +52,31 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      - name: Resolve and audit TFX dependency tree
+      - name: Resolve candidate and audit
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/tfx-audit"
-          cd "$RUNNER_TEMP/tfx-audit"
-          printf '%s\n' '{"name":"tfx-ci-audit","version":"1.0.0","private":true,"dependencies":{"tfx-cli":"0.24.2"}}' > package.json
+          cd .github/tools/tfx
           npm install --ignore-scripts --no-fund --no-audit
           npm audit --json > audit.json || test -s audit.json
-          node -e "const a=require('./audit.json');if(a.error||!a.vulnerabilities)throw Error('Invalid audit report');console.log(JSON.stringify(a,null,2))"
-          npm ls glob --all || true
+          node -e "const a=require('./audit.json');if(a.error||!a.vulnerabilities)throw Error('Invalid audit report');console.log(JSON.stringify(a,null,2));if(a.metadata.vulnerabilities.total!==0)process.exitCode=1"
+          npm ls glob minimatch --all
+          node -e "const s=require('fs').readFileSync('package-lock.json','utf8');for(const l of s.split('\\n'))console.log('TFX_LOCK_LINE:'+l)"
+      - name: Validate CLI and package with corrected dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tools/prepare.js
+          .github/tools/tfx/node_modules/.bin/tfx --version
+          .github/tools/tfx/node_modules/.bin/tfx extension create --manifest-globs vss-extension.json --output-path dist
+          npm run verify:vsix
       - uses: actions/upload-artifact@v7
+        if: always()
         with:
-          name: tfx-dependency-audit
+          name: tfx-candidate-audit
           path: |
-            ${{ runner.temp }}/tfx-audit/audit.json
-            ${{ runner.temp }}/tfx-audit/package-lock.json
+            .github/tools/tfx/audit.json
+            .github/tools/tfx/package-lock.json
           if-no-files-found: error
           retention-days: 7
   package:
