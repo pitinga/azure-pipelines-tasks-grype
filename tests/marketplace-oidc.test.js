@@ -44,3 +44,24 @@ test('TFX tool dependencies are isolated and locked to audited versions',()=>{
   for(const [,entry] of entries)assert.equal(entry.version,version);
  }
 });
+
+test('Marketplace workflow is manual, OIDC-only, and defaults to publication',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const workflow=fs.readFileSync(path.resolve(__dirname,'../.github/workflows/publish-public.yml'),'utf8');
+ const script=fs.readFileSync(path.resolve(__dirname,'../.github/scripts/marketplace-oidc-probe.cjs'),'utf8');
+ assert.match(workflow,/workflow_dispatch:/);
+ assert.doesNotMatch(workflow,/^\s+(push|pull_request|workflow_run|schedule):/m);
+ assert.match(workflow,/options: \[publish-oidc, oidc-probe\]/);
+ assert.match(workflow,/default: publish-oidc/);
+ assert.match(workflow,/id-token: write/);
+ assert.match(workflow,/environment: marketplace-production/);
+ assert.doesNotMatch(workflow,/publish-pat|legacy-pat|VS_MARKETPLACE_TOKEN|secrets\./);
+ assert.doesNotMatch(script,/publish-pat|VS_MARKETPLACE_TOKEN/);
+ assert.match(script,/const credential=await exchange\(\);/);
+});
+test('Removed legacy publication mode is rejected before authentication',()=>{
+ const {spawnSync}=require('node:child_process'),path=require('node:path');
+ const result=spawnSync(process.execPath,[path.resolve(__dirname,'../.github/scripts/marketplace-oidc-probe.cjs'),'publish-pat'],{encoding:'utf8',timeout:5000,env:{}});
+ assert.equal(result.status,1);
+ assert.match(result.stderr,/Unknown mode/);
+});

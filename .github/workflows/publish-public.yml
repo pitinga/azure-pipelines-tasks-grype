@@ -3,10 +3,10 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'Read-only OIDC probe, OIDC publication, or explicit legacy PAT fallback'
+        description: 'Publish using Trusted Publishing, or run a read-only OIDC diagnostic'
         type: choice
-        options: [oidc-probe, publish-oidc, publish-pat]
-        default: oidc-probe
+        options: [publish-oidc, oidc-probe]
+        default: publish-oidc
         required: true
 permissions:
   contents: read
@@ -35,38 +35,12 @@ jobs:
         run: npm run tfx:install
       - name: Verify OIDC exchange and TFX read-only authentication
         if: inputs.mode == 'oidc-probe'
-        run: node .github/scripts/marketplace-oidc-probe.cjs
+        run: node .github/scripts/marketplace-oidc-probe.cjs oidc-probe
       - name: Download and verify CI-approved release VSIX
         if: inputs.mode == 'publish-oidc'
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash .github/scripts/download-marketplace-vsix.sh
-      - name: Submit verified release via OIDC (explicit opt-in only)
+      - name: Submit verified release via OIDC (manual dispatch only)
         if: inputs.mode == 'publish-oidc'
         run: node .github/scripts/marketplace-oidc-probe.cjs publish-oidc
-  legacy-pat:
-    if: github.ref == 'refs/heads/main' && inputs.mode == 'publish-pat'
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    environment: marketplace-production
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '24'
-          package-manager-cache: false
-      - name: Install and audit locked TFX CLI
-        run: npm run tfx:install
-      - name: Download and verify CI-approved release VSIX
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash .github/scripts/download-marketplace-vsix.sh
-      - name: Submit verified release using explicit legacy PAT
-        env:
-          VS_MARKETPLACE_TOKEN: ${{ secrets.VS_MARKETPLACE_TOKEN }}
-        run: node .github/scripts/marketplace-oidc-probe.cjs publish-pat

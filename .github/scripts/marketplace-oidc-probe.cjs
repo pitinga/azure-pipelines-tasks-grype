@@ -33,7 +33,7 @@ function tfxRun(args,token){
  const env={...process.env};
  delete env.ACTIONS_ID_TOKEN_REQUEST_URL;
  delete env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
- delete env.VS_MARKETPLACE_TOKEN;
+ // TFX's pat auth type is a transport selector: only the ephemeral OIDC-exchanged credential is supplied.
  const cli=resolve(__dirname,'../tools/tfx/node_modules/tfx-cli/_build/tfx-cli.js');
  const result=spawnSync(process.execPath,[cli,...args,'--publisher',manifest.publisher,'--auth-type','pat','--token',token,'--no-prompt','--json','--service-url',MARKETPLACE],{shell:false,encoding:'utf8',timeout:120000,maxBuffer:4*1024*1024,env});
  if(result.error||result.status===null)throw new Error('TFX command could not execute.');
@@ -70,13 +70,12 @@ async function main(){
   console.log('No extension publication was attempted; write permission remains untested.');
   return;
  }
- if(!['publish-oidc','publish-pat'].includes(mode))throw new Error('Unknown mode.');
+ if(mode!=='publish-oidc')throw new Error('Unknown mode.');
  if(process.env.GITHUB_ACTIONS!=='true'||process.env.GITHUB_REF!=='refs/heads/main'||process.env.GITHUB_REPOSITORY!=='pitinga/azure-pipelines-tasks-grype')throw new Error('Publication restricted to expected repository and main branch.');
  const pkg=resolve('dist',manifest.publisher+'.'+manifest.id+'-'+manifest.version+'.vsix');
  if(!fs.statSync(pkg).isFile())throw new Error('Verified release VSIX is missing.');
- const credential=mode==='publish-oidc'?await exchange():process.env.VS_MARKETPLACE_TOKEN;
- if(validToken(credential))mask(credential);
+ const credential=await exchange();
  publishVerified(credential,pkg);
 }
-if(require.main===module)main().catch(e=>{console.error('OIDC probe failed: '+e.message);process.exitCode=1;});
+if(require.main===module)main().catch(e=>{console.error('Marketplace OIDC failed: '+e.message);process.exitCode=1;});
 module.exports={exchange,checkTfx,publishVerified};
