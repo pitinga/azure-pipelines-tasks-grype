@@ -1,0 +1,78 @@
+name: Safe merged-branch cleanup
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/branch-hygiene.yml']
+  pull_request:
+    types: [closed]
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: read
+concurrency:
+  group: safe-branch-hygiene
+  cancel-in-progress: false
+jobs:
+  prune:
+    if: github.event_name != 'pull_request' || github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 1
+          persist-credentials: true
+      - name: Delete only reviewed branches using an exact SHA lease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess, urllib.parse, urllib.request
+          repo=os.environ["GITHUB_REPOSITORY"]
+          base="https://api.github.com/repos/"+repo+"/"
+          headers={"Authorization":"Bearer "+os.environ["GH_TOKEN"],"Accept":"application/vnd.github+json","User-Agent":"safe-branch-hygiene","X-GitHub-Api-Version":"2022-11-28"}
+          def api(path):
+              with urllib.request.urlopen(urllib.request.Request(base+path,headers=headers),timeout=30) as response:
+                  return json.load(response)
+          def pages(path):
+              result=[]
+              for page in range(1,101):
+                  part=api(path+("&" if "?" in path else "?")+f"per_page=100&page={page}")
+                  result.extend(part)
+                  if len(part)<100: return result
+              raise RuntimeError("Pagination limit exceeded; no deletion")
+          def owned(pr):
+              return (pr.get("head",{}).get("repo") or {}).get("full_name")==repo
+          def active(name):
+              return any((owned(p) and p["head"]["ref"]==name) or p["base"]["ref"]==name for p in pages("pulls?state=open"))
+          branches=pages("branches")
+          prs=pages("pulls?state=closed")
+          main=next(b["commit"]["sha"] for b in branches if b["name"]=="main")
+          for branch in branches:
+              name=branch["name"]
+              sha=branch["commit"]["sha"]
+              if name in ("main","master") or branch.get("protected") or active(name):
+                  continue
+              candidates=[p for p in prs if owned(p) and p["head"]["ref"]==name and p["head"]["sha"]==sha and p["base"]["ref"]=="main"]
+              reason=None
+              for pr in candidates:
+                  if pr.get("merged_at") and pr.get("merge_commit_sha"):
+                      comparison=api("compare/"+pr["merge_commit_sha"]+"..."+main)
+                      if comparison.get("behind_by")==0:
+                          reason="merged PR #"+str(pr["number"])+" with matching head SHA and merge in main"
+                          break
+                  # Maintainer-approved obsolete Flyway PR, superseded by PR #8.
+                  if repo=="pitinga/azure-pipelines-tasks-flyway" and name=="fix/marketplace-gallery-flags" and sha=="680d2c58ebac452d1a037738f5d81a5f2352ecc1" and pr["number"]==7 and not pr.get("merged_at"):
+                      reason="reviewed obsolete PR #7, superseded by PR #8"
+                      break
+              if reason is None:
+                  print("KEEP unresolved:",name)
+                  continue
+              current=api("branches/"+urllib.parse.quote(name,safe="/"))
+              if current.get("protected") or current["commit"]["sha"]!=sha or active(name):
+                  print("KEEP changed/protected/active:",name)
+                  continue
+              ref="refs/heads/"+name
+              subprocess.run(["git","push","--force-with-lease="+ref+":"+sha,"origin",":"+ref],check=True)
+              print("DELETED:",name,"reason:",reason)
+          PY
