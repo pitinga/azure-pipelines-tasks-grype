@@ -3,9 +3,8 @@ const fs=require('node:fs');
 const path=require('node:path');
 const os=require('node:os');
 const crypto=require('node:crypto');
-const {spawnSync}=require('node:child_process');
 const ado=require('./lib/ado');
-const {locate,execute}=require('./lib/cli');
+const {locate,execute,probeVersion,versionBanner}=require('./lib/cli');
 
 // Native CLI contract shared with gradle-plugin-grype. No semantic aliases.
 const NATIVE=["addCpesIfNone","all","byCve","config","distro","exclude","failOn","file","from","help","ignoreStates","name","onlyFixed","onlyNotfixed","output","platform","profile","quiet","scope","showSuppressed","sortBy","template","verbose","version","vex","load","packages","vulns","broadCpeMatching","ecosystem","fixedState","limit","modifiedAfter","pkg","provider","publishedAfter","vuln","id"];
@@ -136,25 +135,17 @@ function logReports(before){
  }
 }
 function binaryVersion(executable,cwd,env){
- // Version reporting is informational. Never run through a shell or consume stdin.
- const result=spawnSync(executable,['version'],{cwd,env,shell:false,encoding:'utf8',timeout:10000,maxBuffer:1024*1024,windowsHide:true});
- const version=String(result.stdout||'').match(/^\s*Version:\s*(\S+)/mi);
- return result.status===0&&version?version[1]:'unknown';
+ return probeVersion(executable,['version'],{cwd,env});
 }
 function logVersionHeader(grype,syft,cwd,env){
- const task=require('./task.json').version;
- const lines=['==================================================',
-  'Azure Pipelines Grype Task : '+[task.Major,task.Minor,task.Patch].join('.'),
-  'Grype CLI                 : '+binaryVersion(grype,cwd,env),
-  'Node.js                   : '+process.versions.node,
-  'Azure Pipelines Agent     : '+(env.AGENT_VERSION||'unknown')];
- if(syft)lines.push('Syft CLI                  : '+binaryVersion(syft,cwd,env));
- lines.push('==================================================');
- console.log(lines.join('\n'));
+ const fields=[['Grype Version',binaryVersion(grype,cwd,env)],['Grype Path',grype]];
+ if(syft)fields.push(['Syft Version',binaryVersion(syft,cwd,env)],['Syft Path',syft]);
+ fields.push(['Node.js Version',process.versions.node],['Azure Pipelines Agent',env.AGENT_VERSION||'unknown']);
+ console.log(versionBanner(fields));
 }
 async function main(){try{
  const cwd=ado.validDirectory(ado.input('workingDirectory',process.env.SYSTEM_DEFAULTWORKINGDIRECTORY||process.cwd()));
- const plan=buildArgs();const grype=locate('grype');const env=process.env;
+ const plan=buildArgs();const grype=path.resolve(locate('grype'));const env=process.env;
  let sbomPath=null,removeSbom=false;
  try{
   let args=plan.args,reports=[],syft=null;
@@ -164,7 +155,7 @@ async function main(){try{
    const prepared=syftPlan(plan,sbomPath);
    if(protectedInputs(plan,cwd).some(input=>sameFile(sbomPath,input)))throw new Error('SBOM must not overwrite scan target or input');
    reports=prepareReportPaths(plan,cwd,[sbomPath]);
-   syft=locate('syft');
+   syft=path.resolve(locate('syft'));
    logVersionHeader(grype,syft,cwd,env);
    removeSbom=!requested;fs.mkdirSync(path.dirname(sbomPath),{recursive:true});
    await execute(syft,prepared.syftArgs,{cwd,env});
