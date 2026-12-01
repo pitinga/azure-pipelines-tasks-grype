@@ -8,7 +8,7 @@ const root=path.resolve(__dirname,'..');
 const config=(values={})=>[(name,fallback='')=>values[name]??fallback,(name,fallback=false)=>values[name]??fallback];
 test('Manifest: duas tasks Node24 independentes, privadas e originais',()=>{
  const manifest=require('../vss-extension.json'),installer=require('../GrypeInstaller/task.json'),scanner=require('../GrypeScan/task.json');
- assert.equal(manifest.version,'0.1.6');assert.equal(manifest.public,true);assert.equal(manifest.id,'azure-pipelines-tasks-grype');assert.equal(manifest.publisher,'pitinga');
+ assert.equal(manifest.version,'0.1.7');assert.equal(manifest.public,true);assert.equal(manifest.id,'azure-pipelines-tasks-grype');assert.equal(manifest.publisher,'pitinga');
  assert.deepEqual(manifest.contributions.map(x=>x.properties.name),['GrypeInstaller','GrypeScan']);
  for(const t of [installer,scanner]){assert.deepEqual(Object.keys(t.execution),['Node24']);assert.equal(t.minimumAgentVersion,'4.265.1');assert.equal(t.version.Major,0);}
  assert.notEqual(installer.id,scanner.id);
@@ -315,7 +315,7 @@ test('Smoke test manual usa Node24 e downloads reais por matriz sem publicar',()
 
 test('MIT license included in VSIX with explicit asset and byte-level verification',()=>{
  const m=require('../vss-extension.json');
- assert.equal(m.version,'0.1.6');
+ assert.equal(m.version,'0.1.7');
  assert.equal(require('../package.json').version,m.version);
  assert.equal(m.content.license.path,'LICENSE');
  assert.ok(m.files.some(f=>f.path==='LICENSE'&&f.addressable===true));
@@ -341,7 +341,7 @@ test('Marketplace public identity and product title',()=>{
  assert.equal(manifest.publisher,'pitinga');
  assert.equal(manifest.id,'azure-pipelines-tasks-grype');
  assert.equal(manifest.name,'Grype - Installer & Scanner');
- assert.equal(manifest.version,'0.1.6');
+ assert.equal(manifest.version,'0.1.7');
  assert.equal(manifest.public,true);
 });
 
@@ -371,4 +371,18 @@ test('Grype release listens to the real CI workflow name',()=>{
  assert.ok(ci.includes('name: '+expected));
  assert.ok(release.includes('- '+expected));
  assert.ok(script.includes(expected));
+});
+
+test('version banner is compact, aligned and verifies Grype and Syft versions',()=>{
+ const {probeVersion,versionBanner}=require('../lib/cli'),fs=require('node:fs'),path=require('node:path');
+ for(const [tool,version] of [['grype','0.122.1'],['syft','1.57.2']]){
+  const mock=()=>({status:0,stdout:'Application: '+tool+'\nVersion: '+version+'\nBuildDate: omitted'});
+  assert.equal(probeVersion(tool,['version'],{expected:version},mock),version);
+  assert.throws(()=>probeVersion(tool,['version'],{expected:'9.9.9'},mock),/mismatch/);
+  assert.throws(()=>probeVersion(tool,['version'],{expected:version},()=>({status:2})),/failed/);
+ }
+ const file=path.resolve('grype.exe'),lines=versionBanner([['Grype Version','0.122.1'],['Grype Path',file],['Syft Version','1.57.2'],['Syft Path',path.resolve('syft.exe')]]).split('\n');
+ assert.equal(lines[0],'='.repeat(78));assert.equal(lines.at(-1),lines[0]);assert.ok(lines.slice(1,-1).every(line=>line.indexOf(':')===22));assert.ok(lines[2].endsWith(file));
+ assert.ok(fs.readFileSync(path.resolve(__dirname,'../lib/installer.js'),'utf8').includes("$ProgressPreference='SilentlyContinue'"));
+ assert.equal(require('../GrypeInstaller/task.json').author,'Abner Pitinga');assert.equal(require('../GrypeScan/task.json').author,'Abner Pitinga');
 });

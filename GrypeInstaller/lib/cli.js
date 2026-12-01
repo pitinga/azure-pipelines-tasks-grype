@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs');
 const path=require('node:path');
-const {spawn}=require('node:child_process');
+const {spawn,spawnSync}=require('node:child_process');
 function parseArguments(line) {
   const result=[];let token='',quote=null,started=false;
   for(let i=0;i<line.length;i++) {
@@ -22,4 +22,24 @@ function execute(cmd,args,options={}){return new Promise((resolve,reject)=>{cons
  const error=new Error(`${path.basename(cmd)} terminou com código ${code??'desconhecido'}${signal?' (sinal '+signal+')':''}.`);
  error.exitCode=code;reject(error);
  });});}
-module.exports={parseArguments,onPath,locate,execute};
+// Capture version output, not the scan output. Installers require an exact match.
+function probeVersion(executable, args, options={}, launch=spawnSync) {
+  const {expected,...settings}=options;
+  const result=launch(executable,args,{...settings,encoding:'utf8',timeout:30000,maxBuffer:1024*1024,shell:false,windowsHide:true,stdio:['ignore','pipe','pipe']});
+  const version=result.status===0?String(result.stdout||'').match(/^\s*Version:\s*v?(\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.-]+)?)\s*$/mi)?.[1]:undefined;
+  if(expected!==undefined){
+    if(result.stderr)process.stderr.write(result.stderr);
+    if(result.error)throw result.error;
+    if(result.status!==0)throw Error(path.basename(executable)+' version check failed (exit '+result.status+').');
+    if(version!==expected)throw Error(path.basename(executable)+' version mismatch: expected '+expected+', found '+(version||'unknown')+'.');
+  }
+  return version||'unknown';
+}
+function versionBanner(fields) {
+  const divider='='.repeat(78);
+  const safe=value=>String(value).replace(/[\x00-\x1f\x7f]/g,c=>JSON.stringify(c).slice(1,-1));
+  return [divider,...fields.map(([label,value])=>label.padEnd(21)+' : '+safe(value)),divider].join('\n');
+}
+
+
+module.exports={probeVersion,versionBanner,parseArguments,onPath,locate,execute};

@@ -99,8 +99,8 @@ test('GrypeScan logs dynamic versions and reports even on threshold failure, not
   await fsp.chmod(script,0o755);
   const r=spawnSync(process.execPath,[path.join(root,'GrypeScan/index.js')],{encoding:'utf8',cwd:dir,env:{...process.env,GRYPE_PATH:script,REPORT:report,INPUT_WORKINGDIRECTORY:dir,INPUT_TARGET:'dir:.',INPUT_OUTPUT:JSON.stringify(['json='+report,'sarif='+stale]),AGENT_VERSION:'4.999.1'}});
   assert.equal(r.status,1,r.stdout+r.stderr);
-  assert.match(r.stdout,/Grype CLI\s+: 9\.8\.7/);
-  assert.match(r.stdout,/Azure Pipelines Grype Task\s+: 0\.1\.2/);
+  assert.match(r.stdout,/Grype Version\s+: 9\.8\.7/);
+  assert.ok(r.stdout.includes(script));assert.doesNotMatch(r.stdout,/Syft Version/);assert.doesNotMatch(r.stdout,/Azure Pipelines Grype Task/);
   assert.match(r.stdout,/Azure Pipelines Agent\s+: 4\.999\.1/);
   assert.ok(r.stdout.includes('Report saved: '+report));
   assert.ok(!r.stdout.includes('Report saved: '+stale));

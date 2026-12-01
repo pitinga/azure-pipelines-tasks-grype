@@ -37,6 +37,7 @@ async function extract(archive,destination,tool,platform=process.platform){
   const quote=s=>s.replace(/'/g,"''");
   const ps=[
    "$ErrorActionPreference='Stop'",
+   "$ProgressPreference='SilentlyContinue'",
    "Add-Type -AssemblyName System.IO.Compression.FileSystem",
    "$zip=[System.IO.Compression.ZipFile]::OpenRead('"+quote(archive)+"')",
    "try {",
