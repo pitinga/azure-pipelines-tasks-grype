@@ -11,15 +11,15 @@ function parseArguments(line) {
     if(c==='\\' && quote!=="'" && i+1<line.length && (line[i+1]==='"'||(!quote&&/\s/.test(line[i+1])))) {token+=line[++i];started=true;continue;}
     token+=c;started=true;
   }
-  if(quote)throw new Error('Aspas não fechadas em additionalArguments.');
+  if(quote)throw new Error('Unclosed quotation marks in additionalArguments.');
   if(started)result.push(token);
   return result;
 }
 function onPath(binary,env=process.env,platform=process.platform){const names=platform==='win32'?[binary+'.exe',binary]:[binary];for(const dir of (env.PATH||env.Path||'').split(path.delimiter)){if(!dir)continue;for(const name of names){const candidate=path.join(dir,name);if(fs.existsSync(candidate)&&fs.statSync(candidate).isFile())return candidate;}}return null;}
-function locate(binary,env=process.env){const key=binary.toUpperCase()+'_PATH';const explicit=env[key];if(explicit){if(!fs.existsSync(explicit))throw new Error(`${key} não existe: ${explicit}`);return explicit;}const found=onPath(binary,env);if(found)return found;throw new Error(`${binary} não encontrado. Execute GrypeInstaller@0 antes, no mesmo job.`);}
+function locate(binary,env=process.env){const key=binary.toUpperCase()+'_PATH';const explicit=env[key];if(explicit){if(!fs.existsSync(explicit))throw new Error(`${key} does not exist: ${explicit}`);return explicit;}const found=onPath(binary,env);if(found)return found;throw new Error(`${binary} not found. Run GrypeInstaller@0 first in the same job.`);}
 function execute(cmd,args,options={}){return new Promise((resolve,reject)=>{const child=spawn(cmd,args,{...options,shell:false,stdio:options.stdio||'inherit'});child.once('error',reject);child.once('close',(code,signal)=>{
  if(code===0)return resolve();
- const error=new Error(`${path.basename(cmd)} terminou com código ${code??'desconhecido'}${signal?' (sinal '+signal+')':''}.`);
+ const error=new Error(`${path.basename(cmd)} exited with code ${code??'unknown'}${signal?' (signal '+signal+')':''}.`);
  error.exitCode=code;reject(error);
  });});}
 // Capture version output, not the scan output. Installers require an exact match.

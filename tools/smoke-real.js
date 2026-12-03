@@ -13,7 +13,7 @@ const { verify } = require('./check-grype-contract');
 
 async function main() {
   if (Number(process.versions.node.split('.')[0]) !== 24) {
-    throw new Error('O smoke test deve executar exclusivamente em Node 24.');
+    throw new Error('Smoke test requires Node 24.');
   }
   const directory = await fsp.mkdtemp(path.join(os.tmpdir(), 'grype-syft-real-'));
   try {
@@ -47,7 +47,7 @@ async function main() {
       console.log('PASS: '+tool+' concurrent install: one download and one verified cache reuse.');
       binaries[tool] = found.binary;
       await execute(found.binary, ['version']);
-      console.log(`PASS: ${tool} ${found.version} ${process.platform}/${process.arch} (checksum verificado).`);
+      console.log(`PASS: ${tool} ${found.version} ${process.platform}/${process.arch} (checksum verified).`);
     }
 
     verify(binaries.grype);
@@ -57,12 +57,12 @@ async function main() {
       const report = path.join(directory, 'grype-results.json');
       await execute(binaries.syft, [`dir:${project}`, '-o', `syft-json=${sbom}`]);
       if (!fs.existsSync(sbom) || fs.statSync(sbom).size < 2) {
-        throw new Error('Syft não gerou SBOM válida no smoke test.');
+        throw new Error('Syft did not produce a valid SBOM in smoke test.');
       }
       await execute(binaries.grype, ['--output', 'json', '--file', report, '--', `sbom:${sbom}`]);
       const parsed = JSON.parse(await fsp.readFile(report, 'utf8'));
-      if (!Array.isArray(parsed.matches)) throw new Error('Grype não produziu JSON com matches.');
-      console.log(`PASS: Syft->Grype com banco real (${parsed.matches.length} ocorrências).`);
+      if (!Array.isArray(parsed.matches)) throw new Error('Grype did not produce JSON with matches.');
+      console.log(`PASS: Syft->Grype with real database (${parsed.matches.length} matches).`);
     }
   } finally {
     await fsp.rm(directory, { recursive: true, force: true });
@@ -72,7 +72,7 @@ async function main() {
 if (require.main === module) (process.argv[2]==='--install-worker'
   ? installTool(process.argv[3],process.argv[4],process.argv[5]).then(x=>console.log('INSTALL_RESULT '+JSON.stringify(x)))
   : main()).catch(error => {
-  console.error(`ERRO no smoke test: ${error.message}`);
+  console.error(`Smoke test error: ${error.message}`);
   process.exitCode = 1;
 });
 module.exports = { main };

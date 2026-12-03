@@ -8,7 +8,7 @@ function input(name, fallback = '') {
 }
 function flag(name, fallback = false) {
   const value = input(name, String(fallback)).toLowerCase();
-  if (!['true', 'false'].includes(value)) throw new Error(`Entrada ${name}: use true ou false.`);
+  if (!['true', 'false'].includes(value)) throw new Error(`Input ${name}: use true or false.`);
   return value === 'true';
 }
 function escapeVso(value) { return String(value).replace(/%/g,'%AZP25').replace(/\r/g,'%0D').replace(/\n/g,'%0A').replace(/;/g,'%3B').replace(/\]/g,'%5D'); }
@@ -16,5 +16,5 @@ function setVariable(name, value) { console.log(`##vso[task.setvariable variable
 function prependPath(folder) { console.log(`##vso[task.prependpath]${escapeVso(folder)}`); }
 function complete(msg) { console.log(`##vso[task.complete result=Succeeded;]${escapeVso(msg)}`); }
 function failed(error) { const msg=error instanceof Error?error.message:String(error);console.log(`##vso[task.logissue type=error;]${escapeVso(msg)}`);console.log(`##vso[task.complete result=Failed;]${escapeVso(msg)}`);process.exitCode=1; }
-function validDirectory(folder) {const full=path.resolve(folder||process.cwd());if(!fs.existsSync(full)||!fs.statSync(full).isDirectory())throw new Error(`Diretório não encontrado: ${full}`);return full;}
+function validDirectory(folder) {const full=path.resolve(folder||process.cwd());if(!fs.existsSync(full)||!fs.statSync(full).isDirectory())throw new Error(`Directory not found: ${full}`);return full;}
 module.exports={input,flag,escapeVso,setVariable,prependPath,complete,failed,validDirectory};

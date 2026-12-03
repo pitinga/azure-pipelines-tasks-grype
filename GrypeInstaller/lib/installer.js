@@ -13,24 +13,24 @@ const {performance}=require('node:perf_hooks');
 const MAX_REDIRECTS=8;
 const MAX_ASSET=512*1024*1024;
 const MAX_METADATA=5*1024*1024;
-function releaseName(version){const val=String(version||'').trim();if(val==='latest')return 'latest';const clean=val.replace(/^v/i,'');if(!/^\d+\.\d+\.\d+$/.test(clean))throw new Error('Versão deve ser latest ou X.Y.Z (estável).');return 'tags/v'+clean;}
-function platformAsset(tool,version,platform=process.platform,arch=process.arch){if(!['grype','syft'].includes(tool))throw new Error('Ferramenta não suportada: '+tool);const osName={linux:'linux',darwin:'darwin',win32:'windows'}[platform];const cpu={x64:'amd64',arm64:'arm64'}[arch];if(!osName||!cpu)throw new Error(`SO/arquitetura não suportados: ${platform}/${arch}`);return `${tool}_${String(version).replace(/^v/,'')}_${osName}_${cpu}.${platform==='win32'?'zip':'tar.gz'}`;}
-function authorized(uri){const u=new URL(uri);const host=u.hostname.toLowerCase();if(u.protocol!=='https:'||u.username||u.password||u.port||!(host==='github.com'||host==='api.github.com'||host==='githubusercontent.com'||host.endsWith('.githubusercontent.com')))throw new Error('Download redirecionado para host não autorizado: '+host);return u;}
-async function request(url,destination=null,maxBytes=MAX_METADATA,redirects=0){if(redirects>MAX_REDIRECTS)throw new Error('Redirecionamentos excessivos do GitHub.');const u=authorized(url);const headers={'User-Agent':'pitinga-azure-pipelines-tasks-grype/0.1.0','Accept':'application/vnd.github+json'};if(u.hostname==='api.github.com'&&process.env.GITHUB_TOKEN)headers.Authorization=`Bearer ${process.env.GITHUB_TOKEN}`;
- const res=await new Promise((resolve,reject)=>{const req=https.get(u,{headers,timeout:120000},resolve);req.on('timeout',()=>req.destroy(new Error('Timeout ao baixar do GitHub.')));req.once('error',reject);});
- if([301,302,303,307,308].includes(res.statusCode)){const location=res.headers.location;res.resume();if(!location)throw new Error('Redirect sem Location.');return request(new URL(location,u).href,destination,maxBytes,redirects+1);}
- if(res.statusCode!==200){res.resume();throw new Error(`GitHub retornou HTTP ${res.statusCode} para ${u.hostname}.`);}
+function releaseName(version){const val=String(version||'').trim();if(val==='latest')return 'latest';const clean=val.replace(/^v/i,'');if(!/^\d+\.\d+\.\d+$/.test(clean))throw new Error('Version must be latest or stable X.Y.Z.');return 'tags/v'+clean;}
+function platformAsset(tool,version,platform=process.platform,arch=process.arch){if(!['grype','syft'].includes(tool))throw new Error('Unsupported tool: '+tool);const osName={linux:'linux',darwin:'darwin',win32:'windows'}[platform];const cpu={x64:'amd64',arm64:'arm64'}[arch];if(!osName||!cpu)throw new Error(`Unsupported OS/architecture: ${platform}/${arch}`);return `${tool}_${String(version).replace(/^v/,'')}_${osName}_${cpu}.${platform==='win32'?'zip':'tar.gz'}`;}
+function authorized(uri){const u=new URL(uri);const host=u.hostname.toLowerCase();if(u.protocol!=='https:'||u.username||u.password||u.port||!(host==='github.com'||host==='api.github.com'||host==='githubusercontent.com'||host.endsWith('.githubusercontent.com')))throw new Error('Download redirected to unauthorized host: '+host);return u;}
+async function request(url,destination=null,maxBytes=MAX_METADATA,redirects=0){if(redirects>MAX_REDIRECTS)throw new Error('Too many GitHub redirects.');const u=authorized(url);const headers={'User-Agent':'pitinga-azure-pipelines-tasks-grype/0.1.0','Accept':'application/vnd.github+json'};if(u.hostname==='api.github.com'&&process.env.GITHUB_TOKEN)headers.Authorization=`Bearer ${process.env.GITHUB_TOKEN}`;
+ const res=await new Promise((resolve,reject)=>{const req=https.get(u,{headers,timeout:120000},resolve);req.on('timeout',()=>req.destroy(new Error('GitHub download timed out.')));req.once('error',reject);});
+ if([301,302,303,307,308].includes(res.statusCode)){const location=res.headers.location;res.resume();if(!location)throw new Error('Redirect missing Location.');return request(new URL(location,u).href,destination,maxBytes,redirects+1);}
+ if(res.statusCode!==200){res.resume();throw new Error(`GitHub returned HTTP ${res.statusCode} for ${u.hostname}.`);}
  let bytes=0;
- if(!destination){const chunks=[];for await(const chunk of res){bytes+=chunk.length;if(bytes>maxBytes)throw new Error('Metadados muito grandes.');chunks.push(chunk);}return Buffer.concat(chunks);}
+ if(!destination){const chunks=[];for await(const chunk of res){bytes+=chunk.length;if(bytes>maxBytes)throw new Error('Metadata exceeds size limit.');chunks.push(chunk);}return Buffer.concat(chunks);}
  const limiter=new Transform({transform(chunk,encoding,cb){bytes+=chunk.length;cb(bytes>maxBytes?Error('Asset excedeu limite de tamanho.'):null,chunk);}});
  await pipeline(res,limiter,fs.createWriteStream(destination,{flags:'wx'}));
  return destination;
 }
 async function getText(url){return (await request(url)).toString('utf8');}
-function parseChecksum(body,filename){for(const line of body.split(/\r?\n/)){const m=line.match(/^([A-Fa-f0-9]{64})\s+\*?(.+)$/);if(m&&m[2].trim()===filename)return m[1].toLowerCase();}throw new Error('SHA-256 não encontrado para '+filename);}
+function parseChecksum(body,filename){for(const line of body.split(/\r?\n/)){const m=line.match(/^([A-Fa-f0-9]{64})\s+\*?(.+)$/);if(m&&m[2].trim()===filename)return m[1].toLowerCase();}throw new Error('SHA-256 not found for '+filename);}
 async function sha256(file){const h=crypto.createHash('sha256');for await(const chunk of fs.createReadStream(file))h.update(chunk);return h.digest('hex');}
 async function extract(archive,destination,tool,platform=process.platform){
- if(!['grype','syft'].includes(tool))throw Error('Ferramenta não suportada: '+tool);
+ if(!['grype','syft'].includes(tool))throw Error('Unsupported tool: '+tool);
  await fsp.mkdir(destination,{recursive:true});
  const executable=tool+(platform==='win32'?'.exe':'');
  if(platform==='win32'){
@@ -56,11 +56,11 @@ async function extract(archive,destination,tool,platform=process.platform){
  }else await execute('tar',['-xzf',archive,'-C',destination,'--',executable]);
  const result=path.join(destination,executable);
  const entry=await fsp.lstat(result);
- if(!entry.isFile()||entry.nlink!==1)throw Error('Executável extraído não é arquivo regular independente: '+executable);
+ if(!entry.isFile()||entry.nlink!==1)throw Error('Extracted executable is not an independent regular file: '+executable);
  if(platform!=='win32')await fsp.chmod(result,0o755);
  return result;
 }
-async function resolveRelease(tool,version){const url=`https://api.github.com/repos/anchore/${tool}/releases/${releaseName(version)}`;const data=JSON.parse(await getText(url));const tag=data.tag_name||'';if(!/^v\d+\.\d+\.\d+$/.test(tag)||data.prerelease||data.draft)throw new Error(`Release ${tool} não estável ou inválida.`);return data;}
+async function resolveRelease(tool,version){const url=`https://api.github.com/repos/anchore/${tool}/releases/${releaseName(version)}`;const data=JSON.parse(await getText(url));const tag=data.tag_name||'';if(!/^v\d+\.\d+\.\d+$/.test(tag)||data.prerelease||data.draft)throw new Error(`${tool} release is unstable or invalid.`);return data;}
 async function withInstallLock(targetDir, action, settings = {}) {
   const timeoutMs = settings.timeoutMs ?? 15 * 60 * 1000;
   const pollMs = settings.pollMs ?? 500;
@@ -81,13 +81,13 @@ async function withInstallLock(targetDir, action, settings = {}) {
       if (!entry) continue;
       if (!entry.isDirectory() || entry.isSymbolicLink()) throw new Error('Invalid Grype/Syft installation lock: ' + lock);
       if (!waiting) {
-        console.log('Aguardando lock de instalação do Grype/Syft: ' + lock);
+        console.log('Waiting for Grype/Syft installation lock: ' + lock);
         waiting = true;
       }
       const remaining = timeoutMs - (performance.now() - start);
       if (remaining <= 0) {
-        throw new Error('Timeout aguardando lock de instalação: ' + lock +
-          '. Verifique owner.json e remova o lock manualmente somente se nenhuma instalação estiver ativa.');
+        throw new Error('Timeout waiting for installation lock: ' + lock +
+          '. Check owner.json and remove the lock manually only if no installation is active.');
       }
       await delay(Math.min(pollMs, remaining));
     }
@@ -114,21 +114,21 @@ async function verifiedCache(targetDir,binary,marker){
  }catch(error){if(['ENOENT','ENOTDIR'].includes(error.code))return false;throw error;}
 }
 async function installTool(tool,version,cacheRoot,settings={}){
- if(!['grype','syft'].includes(tool))throw Error('Ferramenta não suportada: '+tool);
+ if(!['grype','syft'].includes(tool))throw Error('Unsupported tool: '+tool);
  const platform=settings.platform||process.platform,arch=settings.arch||process.arch;
  const requested=releaseName(version);
  const release=await (settings.resolveRelease||resolveRelease)(tool,version);
- if(!/^v\d+\.\d+\.\d+$/.test(release.tag_name||'')||release.prerelease||release.draft)throw Error('Release rejeitada: não estável.');
- if(requested!=='latest'&&requested!=='tags/'+release.tag_name)throw Error('Release retornada não corresponde à versão solicitada.');
+ if(!/^v\d+\.\d+\.\d+$/.test(release.tag_name||'')||release.prerelease||release.draft)throw Error('Release rejected: not stable.');
+ if(requested!=='latest'&&requested!=='tags/'+release.tag_name)throw Error('Returned release does not match the requested version.');
  const actual=release.tag_name.slice(1),filename=platformAsset(tool,actual,platform,arch),checksumName=tool+'_'+actual+'_checksums.txt';
  const asset=release.assets?.find(a=>a.name===filename),checksum=release.assets?.find(a=>a.name===checksumName);
- if(!asset||!checksum)throw Error('Asset oficial não disponível para '+platform+'/'+arch+': '+filename+' ou '+checksumName+'.');
+ if(!asset||!checksum)throw Error('Official asset unavailable for '+platform+'/'+arch+': '+filename+' or '+checksumName+'.');
  authorized(asset.browser_download_url);authorized(checksum.browser_download_url);
  const targetDir=path.join(path.resolve(cacheRoot),tool,actual,platform+'-'+arch),binary=path.join(targetDir,tool+(platform==='win32'?'.exe':'')),marker=path.join(targetDir,'.verified');
  return withInstallLock(targetDir,async()=>{
   // Recheck inside lock: another job may have completed the installation.
   if(await verifiedCache(targetDir,binary,marker)){
-   console.log('Reutilizando '+tool+' '+actual+' do cache do agente (SHA-256 verificado).');
+   console.log('Reusing '+tool+' '+actual+' from agent cache (SHA-256 verified).');
    return {tool,version:actual,binary,cached:true};
   }
   // Stage on the same filesystem; never fall back to a non-atomic copy.
@@ -136,11 +136,11 @@ async function installTool(tool,version,cacheRoot,settings={}){
   try{
    const checksumText=await (settings.getText||getText)(checksum.browser_download_url),expected=parseChecksum(checksumText,filename);
    const archive=path.join(temporary,filename);await (settings.request||request)(asset.browser_download_url,archive,MAX_ASSET);
-   if(await sha256(archive)!==expected)throw Error('Verificação SHA-256 falhou para '+filename);
-   console.log(tool+' '+actual+': SHA-256 verificado ('+platform+'/'+arch+').');
+   if(await sha256(archive)!==expected)throw Error('SHA-256 verification failed for '+filename);
+   console.log(tool+' '+actual+': SHA-256 verified ('+platform+'/'+arch+').');
    const stage=path.join(temporary,'stage');await (settings.extract||extract)(archive,stage,tool,platform);
    const stagedBinary=path.join(stage,path.basename(binary)),info=await fsp.lstat(stagedBinary);
-   if(!info.isFile()||info.nlink!==1)throw Error('Executável extraído não é arquivo regular independente.');
+   if(!info.isFile()||info.nlink!==1)throw Error('Extracted executable is not an independent regular file.');
    if(process.platform!=='win32')await fsp.chmod(stagedBinary,0o755);
    await fsp.writeFile(path.join(stage,'.verified'),(await sha256(stagedBinary))+'\n',{flag:'wx',mode:0o600});
    await fsp.rm(targetDir,{recursive:true,force:true});

@@ -4,7 +4,7 @@ const fs=require('node:fs'),fsp=require('node:fs/promises'),os=require('node:os'
 const {spawnSync}=require('node:child_process');
 const {installTool}=require('../lib/installer');
 const root=path.resolve(__dirname,'..');
-test('Installer simulado confere SHA-256 e reutiliza cache',async()=>{
+test('Mock installer verifies SHA-256 and reuses cache',async()=>{
  const dir=await fsp.mkdtemp(path.join(os.tmpdir(),'grype-installer-test-'));
  const content=Buffer.from('verified mock archive');const hash=crypto.createHash('sha256').update(content).digest('hex');
  let downloads=0;const ver='0.122.1',file=`grype_${ver}_linux_amd64.tar.gz`;
@@ -20,7 +20,7 @@ test('Installer simulado confere SHA-256 e reutiliza cache',async()=>{
  await assert.rejects(()=>installTool('grype',ver,dir,{...settings,getText:async()=>`${'0'.repeat(64)}  ${file}\n`}),/SHA-256/);
  }finally{await fsp.rm(dir,{recursive:true,force:true});}
 });
-test('GrypeScan passa arrays sem shell e exporta GRYPE_DB_AUTO_UPDATE',async()=>{
+test('GrypeScan passes arrays without a shell and exports GRYPE_DB_AUTO_UPDATE',async()=>{
  if(process.platform==='win32')return;
  const dir=await fsp.mkdtemp(path.join(os.tmpdir(),'grype-run-test-'));
  try{
@@ -32,16 +32,16 @@ test('GrypeScan passa arrays sem shell e exporta GRYPE_DB_AUTO_UPDATE',async()=>
   assert.deepEqual(data.args,['--fail-on=critical','--output=json','--','registry:image:test; echo SECRET']);assert.equal(data.env,'false');
  }finally{await fsp.rm(dir,{recursive:true,force:true});}
 });
-test('GrypeScan mantém código de saída 2 e marca failure no Azure',async()=>{
+test('GrypeScan preserves exit code 2 and marks Azure task failed',async()=>{
  if(process.platform==='win32')return;
  const dir=await fsp.mkdtemp(path.join(os.tmpdir(),'grype-fail-test-'));
  try{
   const script=path.join(dir,'grype');await fsp.writeFile(script,'#!/usr/bin/env node\nprocess.exit(2);\n');await fsp.chmod(script,0o755);
   const run=spawnSync(process.execPath,[path.join(root,'GrypeScan/index.js')],{encoding:'utf8',cwd:dir,env:{...process.env,GRYPE_PATH:script,INPUT_TARGET:'dir:.',INPUT_WORKINGDIRECTORY:dir,INPUT_FAILON:'high'}});
-  assert.equal(run.status,1);assert.match(run.stdout,/terminou com código 2/);assert.match(run.stdout,/result=Failed/);
+  assert.equal(run.status,1);assert.match(run.stdout,/exited with code 2/);assert.match(run.stdout,/result=Failed/);
  }finally{await fsp.rm(dir,{recursive:true,force:true});}
 });
-test('Syft opcional gera SBOM, passa sbom: ao Grype e preserva arquivo solicitado',async()=>{
+test('Optional Syft generates SBOM, passes sbom: to Grype and preserves requested file',async()=>{
  if(process.platform==='win32')return;
  const dir=await fsp.mkdtemp(path.join(os.tmpdir(),'grype-syft-e2e-'));
  try{
@@ -104,6 +104,6 @@ test('GrypeScan logs dynamic versions and reports even on threshold failure, not
   assert.match(r.stdout,/Azure Pipelines Agent\s+: 4\.999\.1/);
   assert.ok(r.stdout.includes('Report saved: '+report));
   assert.ok(!r.stdout.includes('Report saved: '+stale));
-  assert.match(r.stdout,/terminou com código 2/);
+  assert.match(r.stdout,/exited with code 2/);
  }finally{await fsp.rm(dir,{recursive:true,force:true});}
 });

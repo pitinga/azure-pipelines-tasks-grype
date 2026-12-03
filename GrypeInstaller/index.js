@@ -15,7 +15,7 @@ async function main(){try{
  ado.prependPath(path.dirname(grypePath));ado.prependPath(path.dirname(syftPath));
  ado.setVariable('GRYPE_PATH',grypePath);ado.setVariable('GRYPE_VERSION',grype.version);
  ado.setVariable('SYFT_PATH',syftPath);ado.setVariable('SYFT_VERSION',syft.version);
- ado.complete(`Grype ${grype.version} e Syft ${syft.version} instalados para o job atual.`);
+ ado.complete(`Grype ${grype.version} and Syft ${syft.version} installed for the current job.`);
 }catch(error){ado.failed(error);}}
 if(require.main===module)main();
 module.exports={main};

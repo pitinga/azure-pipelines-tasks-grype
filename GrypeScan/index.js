@@ -169,7 +169,7 @@ async function main(){try{
   try{await execute(grype,args,{cwd,env});}
   catch(error){if(error.exitCode===2)logReports(before);throw error;}
   logReports(before);
-  ado.complete('Grype concluído.');
+  ado.complete('Grype completed.');
  }finally{if(sbomPath&&removeSbom&&fs.existsSync(sbomPath))fs.rmSync(sbomPath,{force:true});}
 }catch(error){ado.failed(error);}}
 if(require.main===module)main();
