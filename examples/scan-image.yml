@@ -2,21 +2,21 @@ pool:
   vmImage: ubuntu-latest
 steps:
 - task: Docker@2
-  displayName: Autenticar no Azure Container Registry
+  displayName: Authenticate to Azure Container Registry
   inputs:
     command: login
-    containerRegistry: MinhaServiceConnectionACR
+    containerRegistry: MyACRServiceConnection
 
 - task: GrypeInstaller@0
-  displayName: Instalar Grype + Syft
+  displayName: Install Grype and Syft
   inputs:
     grypeVersion: latest
     syftVersion: latest
 
 - task: GrypeScan@0
-  displayName: Scan Grype em imagem ACR
+  displayName: Scan ACR image with Grype
   inputs:
-    target: 'docker:meuacr.azurecr.io/app:$(Build.BuildId)'
+    target: 'docker:myacr.azurecr.io/app:$(Build.BuildId)'
     output: json
     file: '$(Build.ArtifactStagingDirectory)/grype.json'
     failOn: high

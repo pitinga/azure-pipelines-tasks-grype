@@ -1,0 +1,3 @@
+# Agent instructions
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before making changes. Use US English for all repository-authored text, including user-facing runtime messages and tests. Preserve external output and intentional Unicode fixtures. Keep task names, GUIDs, publisher, extension ID, input and output names, native flags, report schemas and semantics compatible. Update configuration documentation and its automated checks whenever a property or default changes. Do not bump versions for documentation-only or CI-only work. Changes to shipped task text require appropriate task and extension increments. Run language, documentation and existing project tests; never bypass failures or publish without authorization.
