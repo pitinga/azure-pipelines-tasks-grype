@@ -65,7 +65,9 @@ async function main() {
       console.log(`PASS: Syft->Grype with real database (${parsed.matches.length} matches).`);
     }
   } finally {
-    await fsp.rm(directory, { recursive: true, force: true });
+    // Windows can retain a transient executable handle after the process exits.
+    // Retry only the documented transient filesystem errors; persistent failures still fail CI.
+    await fsp.rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 });
   }
 }
 
