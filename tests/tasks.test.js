@@ -311,12 +311,18 @@ test('Node24 pipeline matrix, modern GitHub Actions, no Node20',()=>{
  assert.ok(!ci.includes('Node20'));
 });
 
-test('Manual smoke test uses Node24 and real matrix downloads without publication',()=>{
- const workflow=fs.readFileSync(path.join(root,'.github/workflows/smoke-real-downloads.yml'),'utf8');
+test('Optional manual smoke checks use Node24 and real matrix downloads without Marketplace publication',()=>{
+ const workflow=fs.readFileSync(path.join(root,'.github/workflows/validate-and-package.yml'),'utf8');
  assert.match(workflow,/workflow_dispatch:/);
  assertRequiredRunnerMatrix(workflow);
  assert.match(workflow,/node-version: '24'/);
  assert.match(workflow,/node tools\/smoke-real.js/);
+ assert.match(workflow,/realDownloads:/);
+ assert.match(workflow,/if: github.event_name == 'workflow_dispatch' && inputs.realDownloads/);
+ assert.match(workflow,/GRYPE_VERSION_REQUESTED: \$\{\{ inputs.grypeVersion \}\}/);
+ assert.match(workflow,/SYFT_VERSION_REQUESTED: \$\{\{ inputs.syftVersion \}\}/);
+ assert.match(workflow,/SMOKE_FULL_SCAN: \$\{\{ inputs.fullScan && matrix.os == 'ubuntu-latest' \}\}/);
+ assert.equal(fs.existsSync(path.join(root,'.github/workflows/smoke-real-downloads.yml')),false);
  assert.doesNotMatch(workflow,/extension publish|marketplace-production/);
 });
 
@@ -375,9 +381,9 @@ test('Grype release listens to the real CI workflow name',()=>{
  const ci=fs.readFileSync(path.join(root,'.github/workflows/validate-and-package.yml'),'utf8');
  const release=fs.readFileSync(path.join(root,'.github/workflows/github-release.yml'),'utf8');
  const script=fs.readFileSync(path.join(root,'.github/scripts/github-release.sh'),'utf8');
- const expected='Validate and package Grype and Syft VSIX';
+ const expected='Validate and Package';
  assert.ok(ci.includes('name: '+expected));
- assert.ok(release.includes('- '+expected));
+ assert.ok(release.includes('workflows: ['+expected+']'));
  assert.ok(script.includes(expected));
 });
 
