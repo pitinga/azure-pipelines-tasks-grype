@@ -26,3 +26,23 @@ Both installer version inputs default to latest and may be omitted. Pin versions
 38 native properties, SHA-256 cache revalidation, dynamic version banners and report identification.
 
 [Documentation, parameters and examples](https://github.com/pitinga/azure-pipelines-tasks-grype) · [Complete input reference](https://github.com/pitinga/azure-pipelines-tasks-grype/blob/main/docs/TASK-INPUTS.md)
+
+## Complementary security extensions
+
+Extend Grype scans with independent vulnerability detection and consolidated reporting.
+
+| Extension | Purpose | Links |
+| --- | --- | --- |
+| Trivy - Installer & Scanner | Complement Grype with Trivy vulnerability scanning for container images and other supported targets. | [Marketplace](https://marketplace.visualstudio.com/items?itemName=pitinga.azure-pipelines-tasks-trivy) · [GitHub](https://github.com/pitinga/azure-pipelines-tasks-trivy) |
+| Vulnerability Reports & Quality Gates | Consolidate native Trivy and/or Grype JSON reports, deduplicate findings and apply fix-aware security quality gates. | [Marketplace](https://marketplace.visualstudio.com/items?itemName=pitinga.pitinga-vulnerability-report-tasks) · [GitHub](https://github.com/pitinga/azure-pipelines-tasks-vulnerability-reports) |
+
+All three extensions can be installed and used independently.
+
+## Explore more extensions by pitinga
+
+| Extension | Purpose | Links |
+| --- | --- | --- |
+| Azure Repos Git - Tasks | Automate Azure Repos Git operations in Azure Pipelines. | [Marketplace](https://marketplace.visualstudio.com/items?itemName=pitinga.azure-pipelines-tasks-git) · [GitHub](https://github.com/pitinga/azure-pipelines-tasks-git) |
+| Database Migration Tasks for Flyway OSS | Install, execute and audit Flyway OSS migrations. | [Marketplace](https://marketplace.visualstudio.com/items?itemName=pitinga.pitinga-database-migration-tasks) · [GitHub](https://github.com/pitinga/azure-pipelines-tasks-flyway) |
+
+[Complete extension catalog](https://github.com/pitinga/azure-pipelines-tasks-vulnerability-reports/blob/main/docs/EXTENSIONS.md) · [View all Marketplace extensions](https://marketplace.visualstudio.com/publishers/pitinga) · [GitHub projects](https://github.com/pitinga)

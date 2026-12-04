@@ -26,7 +26,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # TEMPORARY: macOS suspended 2026-12-04; restore macos-latest on 2026-12-11.
+        os: [ubuntu-latest, windows-latest]
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7

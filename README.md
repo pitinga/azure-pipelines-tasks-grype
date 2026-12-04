@@ -139,4 +139,24 @@ TFX tooling is isolated under .github/tools/tfx with an npm lockfile; npm ci and
 
 ## 0.1.6 improvements
 
-Grype and Syft installation uses an exclusive directory lock per tool, resolved version, OS and architecture. Concurrent jobs wait up to 15 minutes (500 ms polling), recheck the SHA-256 cache under lock, and download only once. A crash-orphan lock is not stolen; inspect `owner.json` (PID, hostname, start time) and remove the lock manually only after confirming no installation is running. Verified staging is on the same filesystem and published via atomic rename; Windows ZIP extraction reads only the expected root executable through .NET. The mandatory CI runs concurrent real installations and CLI checks on each enabled platform. The existing temporary macOS suspension remains until December 3. No changes to GrypeScan or task Major @0.
+Grype and Syft installation uses an exclusive directory lock per tool, resolved version, OS and architecture. Concurrent jobs wait up to 15 minutes (500 ms polling), recheck the SHA-256 cache under lock, and download only once. A crash-orphan lock is not stolen; inspect `owner.json` (PID, hostname, start time) and remove the lock manually only after confirming no installation is running. Verified staging is on the same filesystem and published via atomic rename; Windows ZIP extraction reads only the expected root executable through .NET. The mandatory CI runs concurrent real installations and CLI checks on each enabled platform. The temporary macOS suspension remains until December 11, 2026. No changes to GrypeScan or task Major @0.
+
+## Complementary security extensions
+
+Extend Grype scans with independent vulnerability detection and consolidated reporting.
+
+| Extension | Purpose | Links |
+| --- | --- | --- |
+| Trivy - Installer & Scanner | Complement Grype with Trivy vulnerability scanning for container images and other supported targets. | [Marketplace](https://marketplace.visualstudio.com/items?itemName=pitinga.azure-pipelines-tasks-trivy) · [GitHub](https://github.com/pitinga/azure-pipelines-tasks-trivy) |
+| Vulnerability Reports & Quality Gates | Consolidate native Trivy and/or Grype JSON reports, deduplicate findings and apply fix-aware security quality gates. | [Marketplace](https://marketplace.visualstudio.com/items?itemName=pitinga.pitinga-vulnerability-report-tasks) · [GitHub](https://github.com/pitinga/azure-pipelines-tasks-vulnerability-reports) |
+
+All three extensions can be installed and used independently.
+
+## Explore more extensions by pitinga
+
+| Extension | Purpose | Links |
+| --- | --- | --- |
+| Azure Repos Git - Tasks | Automate Azure Repos Git operations in Azure Pipelines. | [Marketplace](https://marketplace.visualstudio.com/items?itemName=pitinga.azure-pipelines-tasks-git) · [GitHub](https://github.com/pitinga/azure-pipelines-tasks-git) |
+| Database Migration Tasks for Flyway OSS | Install, execute and audit Flyway OSS migrations. | [Marketplace](https://marketplace.visualstudio.com/items?itemName=pitinga.pitinga-database-migration-tasks) · [GitHub](https://github.com/pitinga/azure-pipelines-tasks-flyway) |
+
+[Complete extension catalog](https://github.com/pitinga/azure-pipelines-tasks-vulnerability-reports/blob/main/docs/EXTENSIONS.md) · [View all Marketplace extensions](https://marketplace.visualstudio.com/publishers/pitinga) · [GitHub projects](https://github.com/pitinga)
