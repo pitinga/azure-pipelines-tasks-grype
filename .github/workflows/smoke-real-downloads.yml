@@ -3,17 +3,17 @@ on:
   workflow_dispatch:
     inputs:
       grypeVersion:
-        description: 'Versão estável do Grype, ex. 0.122.1 ou latest'
+        description: 'Stable Grype version, e.g. 0.122.1 or latest'
         default: 'latest'
         required: true
         type: string
       syftVersion:
-        description: 'Versão estável do Syft, ex. 1.57.2 ou latest'
+        description: 'Stable Syft version, e.g. 1.57.2 or latest'
         default: 'latest'
         required: true
         type: string
       fullScan:
-        description: 'Baixar banco Grype e analisar SBOM gerada pelo Syft (Linux)'
+        description: 'Download Grype database and scan Syft-generated SBOM (Linux)'
         default: true
         required: true
         type: boolean

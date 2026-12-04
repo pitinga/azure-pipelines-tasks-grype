@@ -31,6 +31,10 @@ Two independent Node24 tasks (agent >= 4.265.1). GrypeInstaller@0 installs offic
 
 Unspecified flags are omitted; explicit true and false are sent. Strings are native values; repeated flags use one value per line or JSON arrays. The task does not maintain allowlists of output formats, severity, scope, or sort values; Grype validates them. Exit code 2 from Grype fails the step, as do other nonzero exit codes. Use Azure's `continueOnError` only when intended.
 
+## Complete task input reference
+
+See [all Installer and Scan inputs, declared types, required status and task defaults](docs/TASK-INPUTS.md). Empty native inputs preserve configuration and environment defaults.
+
 ## Native CLI inputs
 
 | Property | Grype flag | Value |
@@ -109,7 +113,7 @@ Both grypeVersion and syftVersion default to latest; use fixed stable release ve
 
 ## Releases and development
 
-Version 0.1.4 intentionally changes the experimental GrypeScan@0 inputs to the native contract; no legacy aliases. Installer unchanged. Extension ID, task GUIDs, Node24 and Major @0 remain unchanged. The one-time approved pre-stable transition is documented in version governance; subsequent incompatible changes continue to require Major increments. See [examples](examples/) and [implementation](docs/IMPLEMENTACAO.md).
+Version 0.1.4 intentionally changes the experimental GrypeScan@0 inputs to the native contract; no legacy aliases. Installer unchanged. Extension ID, task GUIDs, Node24 and Major @0 remain unchanged. The one-time approved pre-stable transition is documented in version governance; subsequent incompatible changes continue to require Major increments. See [examples](examples/) and [implementation](docs/IMPLEMENTATION.md).
 
 ```powershell
 npm run check
@@ -135,7 +139,7 @@ TFX tooling is isolated under .github/tools/tfx with an npm lockfile; npm ci and
 
 ## 0.1.6 improvements
 
-Grype and Syft installation uses an exclusive directory lock per tool, resolved version, OS and architecture. Concurrent jobs wait up to 15 minutes (500 ms polling), recheck the SHA-256 cache under lock, and download only once. A crash-orphan lock is not stolen; inspect `owner.json` (PID, hostname, start time) and remove the lock manually only after confirming no installation is running. Verified staging is on the same filesystem and published via atomic rename; Windows ZIP extraction reads only the expected root executable through .NET. The mandatory CI runs concurrent real installations and CLI checks on each enabled platform. The existing temporary macOS suspension remains until December 3. No changes to GrypeScan or task Major @0.
+Grype and Syft installation uses an exclusive directory lock per tool, resolved version, OS and architecture. Concurrent jobs wait up to 15 minutes (500 ms polling), recheck the SHA-256 cache under lock, and download only once. A crash-orphan lock is not stolen; inspect `owner.json` (PID, hostname, start time) and remove the lock manually only after confirming no installation is running. Verified staging is on the same filesystem and published via atomic rename; Windows ZIP extraction reads only the expected root executable through .NET. The mandatory CI runs concurrent real installations and CLI checks on each enabled platform. The temporary macOS suspension remains until December 11, 2026. No changes to GrypeScan or task Major @0.
 
 ## Complementary security extensions
 

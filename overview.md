@@ -1,9 +1,9 @@
 # Grype - Installer & Scanner — Azure Pipelines
 
-Extensão independente com duas tasks Node24 para instalar os scanners Anchore e analisar vulnerabilidades.
+Independent extension with two Node24 tasks to install the Anchore tools and scan for vulnerabilities.
 
-- **GrypeInstaller@0**: downloads oficiais do Grype e Syft com verificação SHA-256 e cache por SO/arquitetura. Suporte a `latest` ou versões fixas.
-- **GrypeScan@0**: scans de imagens, diretórios, arquivos, registries e SBOMs. Opções nativas como `--fail-on`, `--only-fixed`, `--by-cve`, `--output`, `--file`, `--vex`, `--exclude`.
+- **GrypeInstaller@0**: official Grype and Syft downloads, SHA-256 verification and cache by OS/architecture. Supports latest or pinned versions.
+- **GrypeScan@0**: scan images, directories, files, registries and SBOMs. Native options include --fail-on, --only-fixed, --by-cve, --output, --file, --vex and --exclude.
 
 ```yaml
 - task: GrypeInstaller@0
@@ -21,11 +21,11 @@ Extensão independente com duas tasks Node24 para instalar os scanners Anchore e
     onlyFixed: true
 ```
 
-**Requer agente Azure Pipelines >= 4.265.1 (Node24).** Não contém credenciais, não exige sudo e não executa scripts de instalação de terceiros. Para ACR, autentique-se antes no mesmo job. `--fail-on` retorna código 2 quando o limiar configurado é atingido.
+Both installer version inputs default to latest and may be omitted. Pin versions for reproducible scans. Requires Azure Pipelines agent >= 4.265.1 (Node24). No bundled credentials, sudo or third-party installation scripts. Authenticate to private ACR in the same job before scanning. Native --fail-on returns exit code 2 when its threshold is reached; nonzero exit codes fail the task.
 
-Documentação, parâmetros e exemplos: https://github.com/pitinga/azure-pipelines-tasks-grype
+38 native properties, SHA-256 cache revalidation, dynamic version banners and report identification.
 
-Versão 0.1.5: 38 propriedades nativas, revalidação SHA-256 do cache, banner dinâmico e identificação dos relatórios gerados.
+[Documentation, parameters and examples](https://github.com/pitinga/azure-pipelines-tasks-grype) · [Complete input reference](https://github.com/pitinga/azure-pipelines-tasks-grype/blob/main/docs/TASK-INPUTS.md)
 
 ## Complementary security extensions
 

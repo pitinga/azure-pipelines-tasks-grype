@@ -1,0 +1,19 @@
+name: English language and documentation checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  documentation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check English language
+        run: python3 tools/check-english.py
+      - name: Check configuration documentation
+        run: python3 tools/check-documentation.py

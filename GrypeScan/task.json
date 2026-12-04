@@ -9,7 +9,7 @@
   "version": {
     "Major": 0,
     "Minor": 1,
-    "Patch": 3
+    "Patch": 4
   },
   "execution": {
     "Node24": {
@@ -19,12 +19,12 @@
   "id": "9b58f8e1-df00-4e5c-a836-55d41afb91ee",
   "name": "GrypeScan",
   "friendlyName": "Grype Vulnerability Scan",
-  "description": "Executa a CLI nativa do Grype com propriedades camelCase, scans e subcomandos.",
+  "description": "Run the native Grype CLI using camelCase properties, scans and subcommands.",
   "instanceNameFormat": "Grype $(command) $(target)",
   "groups": [
     {
       "name": "advanced",
-      "displayName": "Configurações avançadas",
+      "displayName": "Advanced settings",
       "isExpanded": false
     }
   ],
@@ -32,35 +32,35 @@
     {
       "name": "command",
       "type": "string",
-      "label": "Comando Grype",
+      "label": "Grype command",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Vazio para scan; ex.: db search vuln, db status, config, explain. Também aceita array JSON."
+      "helpMarkDown": "Empty for a scan; e.g. db search, db status, config, explain. Also accepts a JSON array."
     },
     {
       "name": "target",
       "type": "string",
-      "label": "Alvo",
+      "label": "Target",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Argumento posicional nativo, ex.: dir:., registry:alpine:latest, sbom:report.json."
+      "helpMarkDown": "Native positional argument, e.g. dir:., registry:alpine:latest, sbom:report.json."
     },
     {
       "name": "arguments",
       "type": "multiLine",
-      "label": "Argumentos posicionais",
+      "label": "Positional arguments",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Argumentos posicionais antes de target, um por linha ou array JSON.",
+      "helpMarkDown": "Positional arguments before target, one per line or JSON array.",
       "groupName": "advanced"
     },
     {
       "name": "workingDirectory",
       "type": "string",
-      "label": "Diretório de execução",
+      "label": "Working directory",
       "required": false,
       "defaultValue": "$(System.DefaultWorkingDirectory)",
-      "helpMarkDown": "Pasta existente de execução; suporta arquivos e targets relativos."
+      "helpMarkDown": "Existing working directory; supports relative files and targets."
     },
     {
       "name": "addCpesIfNone",
@@ -68,7 +68,7 @@
       "label": "--add-cpes-if-none",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Vazio = padrão nativo; true/false explícitos. ",
+      "helpMarkDown": "Empty preserves native default; explicit true/false.",
       "groupName": "advanced"
     },
     {
@@ -77,7 +77,7 @@
       "label": "--all",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "config locations: true/false; vazio = padrão nativo.",
+      "helpMarkDown": "config locations: true/false; empty preserves native default.",
       "groupName": "advanced"
     },
     {
@@ -86,7 +86,7 @@
       "label": "--by-cve",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Vazio = padrão nativo; true/false explícitos. "
+      "helpMarkDown": "Empty preserves native default; explicit true/false."
     },
     {
       "name": "config",
@@ -94,7 +94,7 @@
       "label": "--config",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Valor nativo; múltiplos valores em linhas separadas ou array JSON. ",
+      "helpMarkDown": "Native value; multiple values on separate lines or as a JSON array.",
       "groupName": "advanced"
     },
     {
@@ -103,7 +103,7 @@
       "label": "--distro",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Valor nativo; múltiplos valores em linhas separadas ou array JSON (quando suportado pelo subcomando).",
+      "helpMarkDown": "Native value; multiple values on separate lines or as a JSON array when supported by the subcommand.",
       "groupName": "advanced"
     },
     {
@@ -112,7 +112,7 @@
       "label": "--exclude",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Valor nativo; múltiplos valores em linhas separadas ou array JSON. ",
+      "helpMarkDown": "Native value; multiple values on separate lines or as a JSON array.",
       "groupName": "advanced"
     },
     {
@@ -121,7 +121,7 @@
       "label": "--fail-on",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Valor nativo; vazio = não enviar. "
+      "helpMarkDown": "Native value; empty omits the flag."
     },
     {
       "name": "file",
@@ -129,7 +129,7 @@
       "label": "--file",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Valor nativo; vazio = não enviar. "
+      "helpMarkDown": "Native value; empty omits the flag."
     },
     {
       "name": "from",
@@ -137,7 +137,7 @@
       "label": "--from",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Valor nativo; múltiplos valores em linhas separadas ou array JSON. ",
+      "helpMarkDown": "Native value; multiple values on separate lines or as a JSON array.",
       "groupName": "advanced"
     },
     {
@@ -146,7 +146,7 @@
       "label": "--help",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Vazio = padrão nativo; true/false explícitos. ",
+      "helpMarkDown": "Empty preserves native default; explicit true/false.",
       "groupName": "advanced"
     },
     {
@@ -155,7 +155,7 @@
       "label": "--ignore-states",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Valor nativo; múltiplos valores em linhas separadas ou array JSON. ",
+      "helpMarkDown": "Native value; multiple values on separate lines or as a JSON array.",
       "groupName": "advanced"
     },
     {
@@ -164,7 +164,7 @@
       "label": "--name",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Valor nativo; vazio = não enviar. ",
+      "helpMarkDown": "Native value; empty omits the flag.",
       "groupName": "advanced"
     },
     {
@@ -173,7 +173,7 @@
       "label": "--only-fixed",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Vazio = padrão nativo; true/false explícitos. "
+      "helpMarkDown": "Empty preserves native default; explicit true/false."
     },
     {
       "name": "onlyNotfixed",
@@ -181,7 +181,7 @@
       "label": "--only-notfixed",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Vazio = padrão nativo; true/false explícitos. ",
+      "helpMarkDown": "Empty preserves native default; explicit true/false.",
       "groupName": "advanced"
     },
     {
@@ -190,7 +190,7 @@
       "label": "--output",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Valor nativo; múltiplos valores em linhas separadas ou array JSON. Ex.: table ou json=report.json."
+      "helpMarkDown": "Native value; multiple values on separate lines or as a JSON array. E.g. table or json=report.json."
     },
     {
       "name": "platform",
@@ -198,7 +198,7 @@
       "label": "--platform",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Valor nativo; vazio = não enviar. ",
+      "helpMarkDown": "Native value; empty omits the flag.",
       "groupName": "advanced"
     },
     {
@@ -207,7 +207,7 @@
       "label": "--profile",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Valor nativo; múltiplos valores em linhas separadas ou array JSON. ",
+      "helpMarkDown": "Native value; multiple values on separate lines or as a JSON array.",
       "groupName": "advanced"
     },
     {
@@ -216,7 +216,7 @@
       "label": "--quiet",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Vazio = padrão nativo; true/false explícitos. ",
+      "helpMarkDown": "Empty preserves native default; explicit true/false.",
       "groupName": "advanced"
     },
     {
@@ -225,7 +225,7 @@
       "label": "--scope",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Valor nativo; vazio = não enviar. ",
+      "helpMarkDown": "Native value; empty omits the flag.",
       "groupName": "advanced"
     },
     {
@@ -234,7 +234,7 @@
       "label": "--show-suppressed",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Vazio = padrão nativo; true/false explícitos. ",
+      "helpMarkDown": "Empty preserves native default; explicit true/false.",
       "groupName": "advanced"
     },
     {
@@ -243,7 +243,7 @@
       "label": "--sort-by",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Valor nativo; vazio = não enviar. ",
+      "helpMarkDown": "Native value; empty omits the flag.",
       "groupName": "advanced"
     },
     {
@@ -252,7 +252,7 @@
       "label": "--template",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Valor nativo; vazio = não enviar. ",
+      "helpMarkDown": "Native value; empty omits the flag.",
       "groupName": "advanced"
     },
     {
@@ -261,7 +261,7 @@
       "label": "--verbose",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Valor nativo; vazio = não enviar. Contador inteiro não negativo.",
+      "helpMarkDown": "Native value; empty omits the flag. Nonnegative integer count.",
       "groupName": "advanced"
     },
     {
@@ -270,7 +270,7 @@
       "label": "--version",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Vazio = padrão nativo; true/false explícitos. ",
+      "helpMarkDown": "Empty preserves native default; explicit true/false.",
       "groupName": "advanced"
     },
     {
@@ -279,7 +279,7 @@
       "label": "--vex",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Valor nativo; múltiplos valores em linhas separadas ou array JSON. ",
+      "helpMarkDown": "Native value; multiple values on separate lines or as a JSON array.",
       "groupName": "advanced"
     },
     {
@@ -288,7 +288,7 @@
       "label": "--load",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Vazio = padrão nativo; true/false explícitos. ",
+      "helpMarkDown": "Empty preserves native default; explicit true/false.",
       "groupName": "advanced"
     },
     {
@@ -297,7 +297,7 @@
       "label": "--packages",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Vazio = padrão nativo; true/false explícitos. ",
+      "helpMarkDown": "Empty preserves native default; explicit true/false.",
       "groupName": "advanced"
     },
     {
@@ -306,7 +306,7 @@
       "label": "--vulns",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Vazio = padrão nativo; true/false explícitos. ",
+      "helpMarkDown": "Empty preserves native default; explicit true/false.",
       "groupName": "advanced"
     },
     {
@@ -315,7 +315,7 @@
       "label": "--broad-cpe-matching",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Vazio = padrão nativo; true/false explícitos. ",
+      "helpMarkDown": "Empty preserves native default; explicit true/false.",
       "groupName": "advanced"
     },
     {
@@ -324,7 +324,7 @@
       "label": "--ecosystem",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Valor nativo; vazio = não enviar. ",
+      "helpMarkDown": "Native value; empty omits the flag.",
       "groupName": "advanced"
     },
     {
@@ -333,7 +333,7 @@
       "label": "--fixed-state",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Valor nativo; múltiplos valores em linhas separadas ou array JSON. ",
+      "helpMarkDown": "Native value; multiple values on separate lines or as a JSON array.",
       "groupName": "advanced"
     },
     {
@@ -342,7 +342,7 @@
       "label": "--limit",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Valor nativo; vazio = não enviar. ",
+      "helpMarkDown": "Native value; empty omits the flag.",
       "groupName": "advanced"
     },
     {
@@ -351,7 +351,7 @@
       "label": "--modified-after",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Valor nativo; vazio = não enviar. ",
+      "helpMarkDown": "Native value; empty omits the flag.",
       "groupName": "advanced"
     },
     {
@@ -360,7 +360,7 @@
       "label": "--pkg",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Valor nativo; múltiplos valores em linhas separadas ou array JSON. ",
+      "helpMarkDown": "Native value; multiple values on separate lines or as a JSON array.",
       "groupName": "advanced"
     },
     {
@@ -369,7 +369,7 @@
       "label": "--provider",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Valor nativo; múltiplos valores em linhas separadas ou array JSON. ",
+      "helpMarkDown": "Native value; multiple values on separate lines or as a JSON array.",
       "groupName": "advanced"
     },
     {
@@ -378,7 +378,7 @@
       "label": "--published-after",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Valor nativo; vazio = não enviar. ",
+      "helpMarkDown": "Native value; empty omits the flag.",
       "groupName": "advanced"
     },
     {
@@ -387,7 +387,7 @@
       "label": "--vuln",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Valor nativo; múltiplos valores em linhas separadas ou array JSON. ",
+      "helpMarkDown": "Native value; multiple values on separate lines or as a JSON array.",
       "groupName": "advanced"
     },
     {
@@ -396,34 +396,34 @@
       "label": "--id",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Valor nativo; múltiplos valores em linhas separadas ou array JSON. ",
+      "helpMarkDown": "Native value; multiple values on separate lines or as a JSON array.",
       "groupName": "advanced"
     },
     {
       "name": "generateSbom",
       "type": "boolean",
-      "label": "Gerar SBOM prévia com Syft",
+      "label": "Generate SBOM with Syft first",
       "required": false,
       "defaultValue": "false",
-      "helpMarkDown": "Se true, gera Syft JSON e depois analisa com Grype. Útil para produzir SBOM rastreável. Para escanear SBOM já existente, deixe false.",
+      "helpMarkDown": "When true, generate Syft JSON and scan it with Grype. Useful for a traceable SBOM. Leave false to scan an existing SBOM.",
       "groupName": "advanced"
     },
     {
       "name": "sbomFile",
       "type": "string",
-      "label": "Caminho da SBOM gerada",
+      "label": "Generated SBOM path",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Usado com generateSbom=true. Vazio: arquivo temporário excluído após scan; caminho preenchido: preservado.",
+      "helpMarkDown": "Used with generateSbom=true. Empty: temporary file removed after scan; supplied path: preserved.",
       "groupName": "advanced"
     },
     {
       "name": "options",
       "type": "multiLine",
-      "label": "Opções nativas adicionais",
+      "label": "Additional native options",
       "required": false,
       "defaultValue": "",
-      "helpMarkDown": "Objeto JSON de propriedades camelCase para flags futuras. Não repita propriedades já configuradas.",
+      "helpMarkDown": "JSON object with camelCase properties for future flags. Do not duplicate configured properties.",
       "groupName": "advanced"
     }
   ]

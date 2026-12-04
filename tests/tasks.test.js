@@ -6,9 +6,9 @@ const {parseArguments}=require('../lib/cli');
 const {releaseName,platformAsset,parseChecksum,authorized}=require('../lib/installer');
 const root=path.resolve(__dirname,'..');
 const config=(values={})=>[(name,fallback='')=>values[name]??fallback,(name,fallback=false)=>values[name]??fallback];
-test('Manifest: duas tasks Node24 independentes, privadas e originais',()=>{
+test('Manifest: two independent original Node24 tasks',()=>{
  const manifest=require('../vss-extension.json'),installer=require('../GrypeInstaller/task.json'),scanner=require('../GrypeScan/task.json');
- assert.equal(manifest.version,'0.1.9');assert.equal(manifest.public,true);assert.equal(manifest.id,'azure-pipelines-tasks-grype');assert.equal(manifest.publisher,'pitinga');
+ assert.equal(manifest.version,'0.1.10');assert.equal(manifest.public,true);assert.equal(manifest.id,'azure-pipelines-tasks-grype');assert.equal(manifest.publisher,'pitinga');
  assert.deepEqual(manifest.contributions.map(x=>x.properties.name),['GrypeInstaller','GrypeScan']);
  for(const t of [installer,scanner]){assert.deepEqual(Object.keys(t.execution),['Node24']);assert.equal(t.minimumAgentVersion,'4.265.1');assert.equal(t.version.Major,0);}
  assert.notEqual(installer.id,scanner.id);
@@ -17,11 +17,11 @@ test('Manifest: duas tasks Node24 independentes, privadas e originais',()=>{
  assert.deepEqual(new Set(names),new Set([...NATIVE,'command','target','arguments','workingDirectory','generateSbom','sbomFile','options']));
  assert.equal(require('../package.json').engines.node,'>=24');
 });
-test('Release: latest e versões estáveis; releases suspeitas rejeitadas',()=>{
+test('Release: latest and stable versions; suspicious releases rejected',()=>{
  assert.equal(releaseName('latest'),'latest');assert.equal(releaseName('0.122.1'),'tags/v0.122.1');assert.equal(releaseName('v1.57.2'),'tags/v1.57.2');
  for(const input of ['v1.2.3-beta','1.2','../latest','latest;rm -rf /','v1.1.1/foo',''])assert.throws(()=>releaseName(input));
 });
-test('Assets: Linux, macOS e Windows em AMD64 e ARM64',()=>{
+test('Assets: Linux, macOS and Windows on AMD64 and ARM64',()=>{
  for(const [tool,v] of [['grype','0.122.1'],['syft','1.57.2']]){
   assert.equal(platformAsset(tool,v,'linux','x64'),`${tool}_${v}_linux_amd64.tar.gz`);
   assert.equal(platformAsset(tool,v,'linux','arm64'),`${tool}_${v}_linux_arm64.tar.gz`);
@@ -32,7 +32,7 @@ test('Assets: Linux, macOS e Windows em AMD64 e ARM64',()=>{
  assert.throws(()=>platformAsset('grype','0.122.1','freebsd','x64'));
  assert.throws(()=>platformAsset('wrong','1.0.0','linux','x64'));
 });
-test('URLs HTTPS estritas; checksum exige nome exato',()=>{
+test('Strict HTTPS URLs; checksum requires exact filename',()=>{
  for(const url of ['http://github.com/','https://github.com.evil.example/','https://evil.example','https://a.githubusercontent.com.evil.example/file','https://user:secret@github.com/x','https://github.com:8080/x'])assert.throws(()=>authorized(url));
  assert.equal(authorized('https://release-assets.githubusercontent.com/a').hostname,'release-assets.githubusercontent.com');
  assert.equal(authorized('https://api.github.com/repos/anchore/grype').hostname,'api.github.com');
@@ -292,7 +292,7 @@ test('Syft cataloging constraints reach Syft; Grype scans resulting SBOM',()=>{
  assert.deepEqual(result.grypeArgs,['--fail-on=high','--output=json','--','sbom:bom.json']);
  assert.throws(()=>syftPlan(buildArgs(...config({command:'db status'})),'bom.json'));
 });
-test('Argumentos extras com aspas não são interpretados por shell',()=>{
+test('Quoted extra arguments are not interpreted by a shell',()=>{
  assert.deepEqual(parseArguments('--config "C:\\My Folder\\grype.yaml" --profile release'),['--config','C:\\My Folder\\grype.yaml','--profile','release']);
  assert.deepEqual(parseArguments('--foo "two words" --other'),['--foo','two words','--other']);
  assert.throws(()=>parseArguments('--foo "unfinished'));
@@ -304,14 +304,14 @@ function assertRequiredRunnerMatrix(workflow) {
    : /^[ \t]*os: \[ubuntu-latest, windows-latest, macos-latest\][ \t]*\r?$/m;
  assert.match(workflow,expected);
 }
-test('Pipeline matrix Node24, Github Actions moderno, sem Node20',()=>{
+test('Node24 pipeline matrix, modern GitHub Actions, no Node20',()=>{
  const ci=fs.readFileSync(path.join(root,'.github/workflows/validate-and-package.yml'),'utf8');
  for(const expected of ['actions/checkout@v7','actions/setup-node@v7','actions/upload-artifact@v7',"node-version: '24'",'windows-latest','ubuntu-latest'])assert.ok(ci.includes(expected));
  assertRequiredRunnerMatrix(ci);
  assert.ok(!ci.includes('Node20'));
 });
 
-test('Smoke test manual usa Node24 e downloads reais por matriz sem publicar',()=>{
+test('Manual smoke test uses Node24 and real matrix downloads without publication',()=>{
  const workflow=fs.readFileSync(path.join(root,'.github/workflows/smoke-real-downloads.yml'),'utf8');
  assert.match(workflow,/workflow_dispatch:/);
  assertRequiredRunnerMatrix(workflow);
@@ -323,7 +323,7 @@ test('Smoke test manual usa Node24 e downloads reais por matriz sem publicar',()
 
 test('MIT license included in VSIX with explicit asset and byte-level verification',()=>{
  const m=require('../vss-extension.json');
- assert.equal(m.version,'0.1.9');
+ assert.equal(m.version,'0.1.10');
  assert.equal(require('../package.json').version,m.version);
  assert.equal(m.content.license.path,'LICENSE');
  assert.ok(m.files.some(f=>f.path==='LICENSE'&&f.addressable===true));
@@ -349,7 +349,7 @@ test('Marketplace public identity and product title',()=>{
  assert.equal(manifest.publisher,'pitinga');
  assert.equal(manifest.id,'azure-pipelines-tasks-grype');
  assert.equal(manifest.name,'Grype - Installer & Scanner');
- assert.equal(manifest.version,'0.1.9');
+ assert.equal(manifest.version,'0.1.10');
  assert.equal(manifest.public,true);
 });
 
