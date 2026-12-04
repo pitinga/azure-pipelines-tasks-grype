@@ -1,11 +1,7 @@
-name: GitHub Release (VSIX)
+name: GitHub Release
 on:
   workflow_run:
-    workflows:
-      - Validate and package Git Tasks VSIX
-      - Build Flyway extension VSIX
-      - Validate and package VSIX
-      - Validate and package Grype and Syft VSIX
+    workflows: [Validate and Package]
     types: [completed]
   workflow_dispatch:
     inputs:

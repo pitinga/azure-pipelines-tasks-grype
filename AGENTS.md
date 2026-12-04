@@ -1,3 +1,7 @@
 # Agent instructions
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) before making changes. Use US English for all repository-authored text, including user-facing runtime messages and tests. Preserve external output and intentional Unicode fixtures. Keep task names, GUIDs, publisher, extension ID, input and output names, native flags, report schemas and semantics compatible. Update configuration documentation and its automated checks whenever a property or default changes. Do not bump versions for documentation-only or CI-only work. Changes to shipped task text require appropriate task and extension increments. Run language, documentation and existing project tests; never bypass failures or publish without authorization.
+
+## GitHub Actions standard
+
+Maintain five active workflows: `Validate and Package`, `GitHub Release`, `Marketplace Publishing`, `Documentation`, and `Branch Cleanup`. Keep repository-specific validation inside the CI workflow. Preserve existing workflow filenames, required job check names, and Trusted Publishing bindings unless a coordinated migration is approved. GitHub Release must use successful current-main CI artifacts without rebuilding or replacing existing releases. Marketplace submission remains manual, OIDC-only, and validates release provenance; accept the historical CI name for existing releases. Branch Cleanup must protect active, changed, protected, or unmerged branches. Do not increment extension versions for workflow-only changes.

@@ -1,4 +1,4 @@
-name: English language and documentation checks
+name: Documentation
 
 on:
   push:

@@ -49,7 +49,7 @@ import json,os
 from pathlib import Path
 tmp=Path(os.environ['RUNNER_TEMP'])
 r=json.loads((tmp/'marketplace-ci.json').read_text())
-assert r['name']=='Validate and package Grype and Syft VSIX', "Unexpected CI workflow name."
+assert r['name'] in ('Validate and Package', 'Validate and package Grype and Syft VSIX', 'Validate and package Grype + Syft VSIX'), "Unexpected CI workflow name."
 assert r['status']=='completed' and r['conclusion']=='success', "Approved CI run is not completed successfully."
 assert r['head_sha']==(tmp/'marketplace-sha').read_text(), "CI source commit differs from release tag commit."
 assert r['head_branch']=='main' and r['head_repository']['full_name']==os.environ['GITHUB_REPOSITORY'], "CI did not run on the expected repository and main branch."

@@ -121,7 +121,7 @@ npm run package:vsix
 npm run verify:vsix
 ```
 
-CI validates Node24 on Linux, Windows and macOS and packages the VSIX with MIT license. The GitHub Release workflow remains independent of Marketplace and uses immutable tags; the Marketplace workflow is manual. Actual Azure agent homologation remains separate. The manual smoke workflow verifies official downloads and optionally performs a real scan.
+CI validates Node24 on Linux, Windows and macOS and packages the VSIX with MIT license. The GitHub Release workflow remains independent of Marketplace and uses immutable tags; the Marketplace workflow is manual. Actual Azure agent homologation remains separate. To test selected official downloads, manually run `Validate and Package` with `realDownloads: true`, select `grypeVersion` and `syftVersion` (default `latest`), and enable `fullScan` for the optional Linux SBOM scan. Normal pinned CI tests still run.
 
 - [Grype CLI](https://oss.anchore.com/docs/reference/grype/cli/)
 - [Grype configuration](https://oss.anchore.com/docs/reference/grype/configuration/)
@@ -129,7 +129,7 @@ CI validates Node24 on Linux, Windows and macOS and packages the VSIX with MIT l
 
 ## 0.1.5 improvements
 
-The installer rehashes cached executables using SHA-256 recorded after verified extraction; legacy or invalid markers trigger reinstall. GrypeScan logs its internal version, the actual CLI version, Node.js and agent version (Syft when used). Explicit output files are checked against canonical input paths and hard links before execution; newly written reports are logged on success or vulnerability threshold exit 2. The pinned real CLI contract is checked in Linux CI against 0.122.0, and the manual smoke workflow checks selected versions for drift. All 0.1.4 inputs, GUIDs and Major @0 are preserved.
+The installer rehashes cached executables using SHA-256 recorded after verified extraction; legacy or invalid markers trigger reinstall. GrypeScan logs its internal version, the actual CLI version, Node.js and agent version (Syft when used). Explicit output files are checked against canonical input paths and hard links before execution; newly written reports are logged on success or vulnerability threshold exit 2. The pinned real CLI contract is checked in Linux CI against 0.122.0, and the optional manual real-download checks in `Validate and Package` test selected versions for drift. All 0.1.4 inputs, GUIDs and Major @0 are preserved.
 
 ## Marketplace Trusted Publishing
 
