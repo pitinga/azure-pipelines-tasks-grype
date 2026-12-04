@@ -297,16 +297,24 @@ test('Argumentos extras com aspas não são interpretados por shell',()=>{
  assert.deepEqual(parseArguments('--foo "two words" --other'),['--foo','two words','--other']);
  assert.throws(()=>parseArguments('--foo "unfinished'));
 });
+function assertRequiredRunnerMatrix(workflow) {
+ const suspension = /^[ \t]*# TEMPORARY: macOS suspended 2026-12-04; restore macos-latest on 2026-12-11\.[ \t]*\r?$/m;
+ const expected = suspension.test(workflow)
+   ? /^[ \t]*os: \[ubuntu-latest, windows-latest\][ \t]*\r?$/m
+   : /^[ \t]*os: \[ubuntu-latest, windows-latest, macos-latest\][ \t]*\r?$/m;
+ assert.match(workflow,expected);
+}
 test('Pipeline matrix Node24, Github Actions moderno, sem Node20',()=>{
  const ci=fs.readFileSync(path.join(root,'.github/workflows/validate-and-package.yml'),'utf8');
- for(const expected of ['actions/checkout@v7','actions/setup-node@v7','actions/upload-artifact@v7',"node-version: '24'",'windows-latest','macos-latest','ubuntu-latest'])assert.ok(ci.includes(expected));
+ for(const expected of ['actions/checkout@v7','actions/setup-node@v7','actions/upload-artifact@v7',"node-version: '24'",'windows-latest','ubuntu-latest'])assert.ok(ci.includes(expected));
+ assertRequiredRunnerMatrix(ci);
  assert.ok(!ci.includes('Node20'));
 });
 
 test('Smoke test manual usa Node24 e downloads reais por matriz sem publicar',()=>{
  const workflow=fs.readFileSync(path.join(root,'.github/workflows/smoke-real-downloads.yml'),'utf8');
  assert.match(workflow,/workflow_dispatch:/);
- assert.match(workflow,/ubuntu-latest, windows-latest, macos-latest/);
+ assertRequiredRunnerMatrix(workflow);
  assert.match(workflow,/node-version: '24'/);
  assert.match(workflow,/node tools\/smoke-real.js/);
  assert.doesNotMatch(workflow,/extension publish|marketplace-production/);
