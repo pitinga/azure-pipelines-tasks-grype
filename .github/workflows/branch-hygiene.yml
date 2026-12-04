@@ -1,4 +1,4 @@
-name: Safe merged-branch cleanup
+name: Branch Cleanup
 on:
   push:
     branches: [main]

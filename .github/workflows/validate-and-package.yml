@@ -1,17 +1,34 @@
-name: Validate and package Grype and Syft VSIX
+name: Validate and Package
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      realDownloads:
+        description: 'Also test selected official Grype and Syft downloads'
+        type: boolean
+        default: false
+      grypeVersion:
+        description: 'Stable Grype version or latest'
+        type: string
+        default: 'latest'
+      syftVersion:
+        description: 'Stable Syft version or latest'
+        type: string
+        default: 'latest'
+      fullScan:
+        description: 'Download Grype database and scan Syft-generated SBOM (Linux)'
+        type: boolean
+        default: true
 permissions:
   contents: read
 jobs:
   validate:
     name: Verify Node24 (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 55
     strategy:
       fail-fast: false
       matrix:
@@ -42,6 +59,14 @@ jobs:
           GRYPE_VERSION_REQUESTED: '0.122.0'
           SYFT_VERSION_REQUESTED: '1.57.2'
           SMOKE_FULL_SCAN: 'false'
+        run: node tools/smoke-real.js
+      - name: Test selected real downloads and optional SBOM scan
+        if: github.event_name == 'workflow_dispatch' && inputs.realDownloads
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GRYPE_VERSION_REQUESTED: ${{ inputs.grypeVersion }}
+          SYFT_VERSION_REQUESTED: ${{ inputs.syftVersion }}
+          SMOKE_FULL_SCAN: ${{ inputs.fullScan && matrix.os == 'ubuntu-latest' }}
         run: node tools/smoke-real.js
   package:
     runs-on: ubuntu-latest

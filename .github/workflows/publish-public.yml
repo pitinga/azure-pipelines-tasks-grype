@@ -1,4 +1,4 @@
-name: Publish to Marketplace (manual)
+name: Marketplace Publishing
 on:
   workflow_dispatch:
     inputs:
