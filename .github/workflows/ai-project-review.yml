@@ -2,12 +2,6 @@ name: AI Project Review
 
 on:
   workflow_dispatch:
-    inputs:
-      maxCredits:
-        description: 'Soft AI credit limit for this review (1-50)'
-        type: number
-        default: 10
-        required: true
 
 permissions: {}
 concurrency:
@@ -35,12 +29,10 @@ jobs:
       - name: Review a read-only repository snapshot
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          REVIEW_MAX_CREDITS: ${{ inputs.maxCredits }}
           COPILOT_HOME: ${{ runner.temp }}/copilot-review-home
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$REVIEW_MAX_CREDITS" =~ ^([1-9]|[1-4][0-9]|50)$ ]] || { echo "::error::Invalid AI credit limit"; exit 1; }
           snapshot="$RUNNER_TEMP/review-source"
           result="$RUNNER_TEMP/review-result"
           mkdir -p "$snapshot" "$result" "$COPILOT_HOME"
@@ -73,8 +65,7 @@ jobs:
             cd "$snapshot"
             timeout 25m copilot -p "$prompt" -s --no-ask-user \
               --no-custom-instructions --disable-builtin-mcps --disable-mcp-server computer-use \
-              --available-tools='view,grep,glob' --allow-tool=read --deny-tool='shell,write,memory,url' \
-              --max-ai-credits="$REVIEW_MAX_CREDITS" > "$result/raw.md"
+              --available-tools='view,grep,glob' --allow-tool=read --deny-tool='shell,write,memory,url' > "$result/raw.md"
           )
           test -z "$(git status --porcelain --untracked-files=all)"
           python3 - <<'PY'
