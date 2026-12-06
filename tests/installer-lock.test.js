@@ -96,3 +96,23 @@ test('Windows ten concurrent installers reuse one verified download',{skip:proce
  assert.equal(rows.filter(x=>x.cached).length,9);
  assert.equal((await fs.readFile(path.join(root,'downloads'),'utf8')).trim(),'grype 1.2.3');
 });
+test('Windows retries owned lock cleanup after transient EPERM',{skip:process.platform!=='win32'},async t=>{
+ const target=path.join(await fixture(t),'target'),lock=target+'.install-lock',owner=path.join(lock,'owner.json');
+ const unlink=fs.unlink.bind(fs),rmdir=fs.rmdir.bind(fs);let u=0,r=0;
+ t.mock.method(fs,'unlink',async(p,...a)=>{if(p===owner&&++u<=2)throw Object.assign(Error('transient'),{code:'EPERM'});return unlink(p,...a);});
+ t.mock.method(fs,'rmdir',async(p,...a)=>{if(p===lock&&++r<=2)throw Object.assign(Error('transient'),{code:'EPERM'});return rmdir(p,...a);});
+ assert.equal(await withInstallLock(target,async()=>42,{pollMs:10}),42);
+ assert.equal(u,3);assert.equal(r,3);await assert.rejects(fs.lstat(lock),{code:'ENOENT'});
+});
+test('Windows persistent cleanup denial preserves action error and leaves lock closed',{skip:process.platform!=='win32'},async t=>{
+ const target=path.join(await fixture(t),'target'),lock=target+'.install-lock',rmdir=fs.rmdir.bind(fs);
+ t.mock.method(fs,'rmdir',async(p,...a)=>{if(p===lock)throw Object.assign(Error('denied'),{code:'EPERM'});return rmdir(p,...a);});
+ await assert.rejects(withInstallLock(target,async()=>{throw Error('original action error');},{cleanupTimeoutMs:50,pollMs:10}),/original action error; installation lock cleanup failed/);
+ assert.ok((await fs.lstat(lock)).isDirectory());
+ await assert.rejects(withInstallLock(target,()=>assert.fail('lock stolen'),{timeoutMs:40,pollMs:10}),/waiting for installation lock/);
+});
+test('cleanup never recursively removes unexpected lock contents',async t=>{
+ const target=path.join(await fixture(t),'target'),lock=target+'.install-lock';
+ await assert.rejects(withInstallLock(target,async()=>{await fs.writeFile(path.join(lock,'unexpected'),'retain');}),error=>['ENOTEMPTY','EEXIST'].includes(error.code));
+ assert.equal(await fs.readFile(path.join(lock,'unexpected'),'utf8'),'retain');
+});

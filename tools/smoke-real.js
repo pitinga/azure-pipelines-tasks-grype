@@ -51,6 +51,32 @@ async function main() {
     }
 
     verify(binaries.grype);
+
+    if (process.env.SMOKE_THRESHOLD === 'true') {
+      const fixture=path.join(directory,'threshold-fixture'),clean=path.join(directory,'clean-fixture'),db=path.join(directory,'threshold-db');
+      await fsp.mkdir(fixture);await fsp.mkdir(clean);
+      await fsp.writeFile(path.join(clean,'README.txt'),'No packages.');
+      const jar=path.join(fixture,'log4j-core-2.14.1.jar');
+      await execute('curl',['-fLsS','--retry','3','https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-core/2.14.1/log4j-core-2.14.1.jar','-o',jar]);
+      const env={...process.env,GRYPE_DB_CACHE_DIR:db,GRYPE_DB_AUTO_UPDATE:'true',GRYPE_CHECK_FOR_APP_UPDATE:'false'};
+      await execute(binaries.grype,['db','update'],{env});
+      await execute(binaries.grype,['db','status'],{env});
+      env.GRYPE_DB_AUTO_UPDATE='false';
+      const nativeReport=path.join(directory,'native-threshold.json');
+      await assert.rejects(execute(binaries.grype,['dir:'+fixture,'--fail-on','critical','--output','json','--file',nativeReport],{env}),{exitCode:2});
+      assert.ok(JSON.parse(await fsp.readFile(nativeReport,'utf8')).matches.some(m=>m.artifact.name.includes('log4j-core')));
+      const runTask=(target,report)=>new Promise((resolve,reject)=>{
+        const child=spawn(process.execPath,[path.resolve(__dirname,'../GrypeScan/index.js')],{cwd:fixture,env:{...env,GRYPE_PATH:binaries.grype,INPUT_TARGET:'dir:'+target,INPUT_FAILON:'critical',INPUT_OUTPUT:'json',INPUT_FILE:report,INPUT_WORKINGDIRECTORY:fixture},stdio:['ignore','pipe','pipe']});
+        let output='';child.stdout.on('data',b=>output+=b);child.stderr.on('data',b=>output+=b);child.once('error',reject);child.once('close',code=>resolve({code,output}));
+      });
+      const report=path.join(directory,'task-threshold.json'),failed=await runTask(fixture,report);
+      assert.equal(failed.code,1,failed.output);assert.match(failed.output,/exited with code 2/);assert.match(failed.output,/task.complete result=Failed/);assert.match(failed.output,/Report saved:/);
+      assert.ok(JSON.parse(await fsp.readFile(report,'utf8')).matches.some(m=>m.artifact.name.includes('log4j-core')));
+      const cleanReport=path.join(directory,'clean-threshold.json'),passed=await runTask(clean,cleanReport);
+      assert.equal(passed.code,0,passed.output);assert.match(passed.output,/task.complete result=Succeeded/);assert.equal((JSON.parse(await fsp.readFile(cleanReport,'utf8')).matches||[]).length,0);
+      console.log('PASS: real Grype critical threshold, task failure, report preservation, and clean success.');
+    }
+
     if (process.env.SMOKE_FULL_SCAN === 'true') {
       const project = path.resolve(__dirname, '..');
       const sbom = path.join(directory, 'project-sbom.json');

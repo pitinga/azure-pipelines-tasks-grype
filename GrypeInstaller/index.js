@@ -30,5 +30,5 @@ async function main(){try{
  }
  ado.complete(`Grype ${grype.version} and Syft ${syft.version} installed for the current job.`);
 }catch(error){ado.failed(error);}}
-if(require.main===module)main();
+if(require.main===module)require('./lib/cli').runTask(main);
 module.exports={main,prepareDatabase};

@@ -165,3 +165,8 @@ All three extensions can be installed and used independently.
 | Database Migration Tasks for Flyway OSS | Install, execute and audit Flyway OSS migrations. | [Marketplace](https://marketplace.visualstudio.com/items?itemName=pitinga.pitinga-database-migration-tasks) · [GitHub](https://github.com/pitinga/azure-pipelines-tasks-flyway) |
 
 [Complete extension catalog](https://github.com/pitinga/azure-pipelines-tasks-vulnerability-reports/blob/main/docs/EXTENSIONS.md) · [View all Marketplace extensions](https://marketplace.visualstudio.com/publishers/pitinga) · [GitHub projects](https://github.com/pitinga)
+
+
+### Cancellation and lock recovery
+
+On SIGINT, SIGTERM or Windows SIGBREAK, the Node task requests cancellation, stops the active direct native child (escalating after one second on Unix), waits for closure and prevents subsequent native commands or success publication. Installer HTTP requests and lock waits observe cancellation. This supplements Azure agent process-tree cleanup; forced termination and detached descendants are not guaranteed to be cleaned up. Windows retries transient owned lock cleanup errors for at most two seconds without recursive deletion or lock stealing. Persistent failures require operator inspection. A valid observed lock has a 15-minute wait; unobservable Windows EPERM is retried for at most two seconds to distinguish deletion races from permission denial.

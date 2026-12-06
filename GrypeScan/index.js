@@ -181,5 +181,5 @@ async function main(){try{
   ado.complete('Grype completed.');
  }finally{if(sbomPath&&removeSbom&&fs.existsSync(sbomPath))fs.rmSync(sbomPath,{force:true});}
 }catch(error){ado.failed(error);}}
-if(require.main===module)main();
+if(require.main===module)require('./lib/cli').runTask(main);
 module.exports={NATIVE,BOOLEAN,REPEAT,nativeName,list,flagArgs,buildArgs,syftPlan,prepareReportPaths,canonicalPath,sameFile,logReports,binaryVersion,managedEnvironment,main};
