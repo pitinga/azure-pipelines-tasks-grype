@@ -46,3 +46,6 @@ All three extensions can be installed and used independently.
 | Database Migration Tasks for Flyway OSS | Install, execute and audit Flyway OSS migrations. | [Marketplace](https://marketplace.visualstudio.com/items?itemName=pitinga.pitinga-database-migration-tasks) · [GitHub](https://github.com/pitinga/azure-pipelines-tasks-flyway) |
 
 [Complete extension catalog](https://github.com/pitinga/azure-pipelines-tasks-vulnerability-reports/blob/main/docs/EXTENSIONS.md) · [View all Marketplace extensions](https://marketplace.visualstudio.com/publishers/pitinga) · [GitHub projects](https://github.com/pitinga)
+
+
+**Self-hosted agents:** keep each agent's physical `$(Agent.ToolsDirectory)` separate when scanners run concurrently. Sharing it is not recommended; administrators must manage concurrency if overriding it. The installer prepares an agent-local database by default; use `prepareDatabase: false` for binary-only installation.

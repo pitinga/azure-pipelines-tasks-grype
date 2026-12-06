@@ -9,7 +9,7 @@
   "version": {
     "Major": 0,
     "Minor": 1,
-    "Patch": 4
+    "Patch": 5
   },
   "execution": {
     "Node24": {
@@ -37,6 +37,14 @@
       "required": true,
       "defaultValue": "latest",
       "helpMarkDown": "`latest` or a stable version such as `1.57.2` / `v1.57.2`. Grype uses the Syft library internally; the installer also makes the Syft CLI available."
+    },
+    {
+      "name": "prepareDatabase",
+      "type": "boolean",
+      "label": "Prepare vulnerability database",
+      "required": false,
+      "defaultValue": "true",
+      "helpMarkDown": "Prepare and update the vulnerability database in the agent tools directory using native Grype commands. Set false for binary-only installation."
     }
   ]
 }
