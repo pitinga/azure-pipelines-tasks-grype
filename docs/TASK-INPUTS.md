@@ -1,6 +1,6 @@
 # Complete task input reference
 
-All defaults are task defaults. Empty native inputs are omitted from the command line, preserving native configuration and environment. Explicit false and zero are forwarded.
+All defaults are task defaults. Empty native inputs are omitted from the command line. Installer-prepared cache defaults are described in README; explicit native overrides remain available. Explicit false and zero are forwarded.
 
 ## GrypeInstaller@0
 
@@ -10,6 +10,8 @@ Install Grype and Syft from official releases, detecting OS/CPU and verifying SH
 | --- | --- | --- | --- | --- |
 | `grypeVersion` | `string` | Yes | `latest` | `latest` or a stable version such as `0.122.1` / `v0.122.1`. Each version is resolved and verified against official GitHub releases. |
 | `syftVersion` | `string` | Yes | `latest` | `latest` or a stable version such as `1.57.2` / `v1.57.2`. Grype uses the Syft library internally; the installer also makes the Syft CLI available. |
+
+| `prepareDatabase` | `boolean` | No | `true` | Prepare and update the vulnerability database in the agent tools directory using native Grype commands. Set false for binary-only installation. |
 
 ## GrypeScan@0
 

@@ -8,11 +8,11 @@ const root=path.resolve(__dirname,'..');
 const config=(values={})=>[(name,fallback='')=>values[name]??fallback,(name,fallback=false)=>values[name]??fallback];
 test('Manifest: two independent original Node24 tasks',()=>{
  const manifest=require('../vss-extension.json'),installer=require('../GrypeInstaller/task.json'),scanner=require('../GrypeScan/task.json');
- assert.equal(manifest.version,'0.1.11');assert.equal(manifest.public,true);assert.equal(manifest.id,'azure-pipelines-tasks-grype');assert.equal(manifest.publisher,'pitinga');
+ assert.equal(manifest.version,'0.1.12');assert.equal(manifest.public,true);assert.equal(manifest.id,'azure-pipelines-tasks-grype');assert.equal(manifest.publisher,'pitinga');
  assert.deepEqual(manifest.contributions.map(x=>x.properties.name),['GrypeInstaller','GrypeScan']);
  for(const t of [installer,scanner]){assert.deepEqual(Object.keys(t.execution),['Node24']);assert.equal(t.minimumAgentVersion,'4.265.1');assert.equal(t.version.Major,0);}
  assert.notEqual(installer.id,scanner.id);
- assert.equal(installer.inputs.length,2);assert.equal(installer.inputs[0].defaultValue,'latest');assert.equal(installer.inputs[1].defaultValue,'latest');
+ assert.equal(installer.inputs.length,3);assert.equal(installer.inputs[0].defaultValue,'latest');assert.equal(installer.inputs[1].defaultValue,'latest');
  const names=scanner.inputs.map(x=>x.name);
  assert.deepEqual(new Set(names),new Set([...NATIVE,'command','target','arguments','workingDirectory','generateSbom','sbomFile','options']));
  assert.equal(require('../package.json').engines.node,'>=24');
@@ -329,7 +329,7 @@ test('Optional manual smoke checks use Node24 and real matrix downloads without 
 
 test('MIT license included in VSIX with explicit asset and byte-level verification',()=>{
  const m=require('../vss-extension.json');
- assert.equal(m.version,'0.1.11');
+ assert.equal(m.version,'0.1.12');
  assert.equal(require('../package.json').version,m.version);
  assert.equal(m.content.license.path,'LICENSE');
  assert.ok(m.files.some(f=>f.path==='LICENSE'&&f.addressable===true));
@@ -355,7 +355,7 @@ test('Marketplace public identity and product title',()=>{
  assert.equal(manifest.publisher,'pitinga');
  assert.equal(manifest.id,'azure-pipelines-tasks-grype');
  assert.equal(manifest.name,'Grype - Installer & Scanner');
- assert.equal(manifest.version,'0.1.11');
+ assert.equal(manifest.version,'0.1.12');
  assert.equal(manifest.public,true);
 });
 

@@ -1,0 +1,193 @@
+name: Grype Managed Agent Database Integration
+on:
+  push:
+    branches: [task/pds-007-agent-local-database]
+    paths: [.github/workflows/grype-managed-db-integration.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  two-agents:
+    name: Managed Installer and Scan / Linux
+    if: github.ref == 'refs/heads/task/pds-007-agent-local-database'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      LAB_TOOL: grype
+      LAB_VERSION: '0.122.1'
+      LAB_ALT_VERSION: '0.122.0'
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Prepare actual task entrypoints and lab script
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tools/prepare.js
+          mkdir -p "$RUNNER_TEMP"
+          cat > "$RUNNER_TEMP/agents.py" <<'PY'
+          import concurrent.futures as cf
+          import hashlib,json,os,pathlib as P,re,signal,subprocess as sp,threading,time
+          repo=P.Path(os.environ['GITHUB_WORKSPACE']); root=P.Path(os.environ['RUNNER_TEMP'])/'agent-lab'; root.mkdir()
+          results=root/'results';results.mkdir()
+          tool=os.environ['LAB_TOOL']; ver=os.environ['LAB_VERSION']; alt=os.environ['LAB_ALT_VERSION']; cap=tool.capitalize()
+          shared_home=root/'shared-home'; shared_home.mkdir(); global_bin=root/'os-bin'; global_bin.mkdir()
+          for name in ('trivy','grype','syft'):
+              fake=global_bin/name; fake.write_text('#!/bin/sh\necho GLOBAL_BINARY_USED >&2\nexit 97\n'); fake.chmod(0o755)
+          events=[]; mutex=threading.Lock()
+          def event(kind,**kw):
+              with mutex:
+                  row=dict(event=kind,t=time.monotonic(),**kw);events.append(row);print(json.dumps(row),flush=True)
+                  (results/'events.json').write_text(json.dumps(events,indent=2))
+          def launch(name,cmd,cwd,env=None):
+              log=results/(name+'.log'); f=log.open('wb')
+              p=sp.Popen([str(x) for x in cmd],cwd=cwd,env=env,stdout=f,stderr=sp.STDOUT,start_new_session=True); f.close()
+              t=time.monotonic();event('start',name=name,pid=p.pid,cwd=str(cwd));return (p,log,t,name)
+          def finish(proc,expect=0,timeout=600):
+              p,log,t,name=proc
+              try: rc=p.wait(timeout=timeout)
+              except sp.TimeoutExpired:
+                  os.killpg(p.pid,signal.SIGKILL);p.wait();raise
+              end=time.monotonic();event('finish',name=name,code=rc,seconds=round(end-t,3))
+              if expect is not None and rc!=expect: raise RuntimeError(f'{name}: {rc}; see {log}')
+              return log.read_text(errors='replace'),t,end,rc
+          def wait_for(fn,timeout=120):
+              until=time.monotonic()+timeout
+              while time.monotonic()<until:
+                  if fn():return
+                  time.sleep(.03)
+              raise RuntimeError('Milestone not observed')
+          def alive(proc):return proc[0].poll() is None
+          def agent(n):
+              cwd=root/f'agent{n:02d}'/'_work'/'1'/'s';cwd.mkdir(parents=True)
+              temp=cwd.parents[1]/'_temp';temp.mkdir()
+              tools=cwd.parents[1]/'_tool';tools.mkdir()
+              env={**os.environ,'AGENT_TOOLSDIRECTORY':str(tools),'AGENT_WORKFOLDER':str(cwd.parents[1]),'AGENT_TEMPDIRECTORY':str(temp),'SYSTEM_DEFAULTWORKINGDIRECTORY':str(cwd),'AGENT_NAME':f'agent{n:02d}','LAB_REPO':str(repo),'HOME':str(shared_home),'XDG_CACHE_HOME':str(shared_home/'.cache'),'PATH':str(global_bin)+os.pathsep+os.environ['PATH']}
+              for key in ('TRIVY_PATH','GRYPE_PATH','SYFT_PATH','TRIVY_CACHE_DIR','GRYPE_DB_CACHE_DIR'):env.pop(key,None)
+              return cwd,env
+          a,b=agent(1),agent(2)
+          def installer(agent,label,version=ver):
+              cwd,env=agent
+              env=dict(env)
+              if tool=='trivy':env['INPUT_VERSION']=version
+              else:env.update(INPUT_GRYPEVERSION=version,INPUT_SYFTVERSION='1.57.2')
+              return launch(label,['node',repo/(cap+'Installer')/'index.js'],cwd,env)
+          def binary(log):
+              m=re.search(r'##vso\[task.setvariable variable='+tool.upper()+r'_PATH;\](.+)',log)
+              if not m:raise RuntimeError('No scanner path in Installer output')
+              return P.Path(m.group(1).strip())
+          def sha(p):return hashlib.file_digest(p.open('rb'),'sha256').hexdigest()
+          def manifest(gen):
+              fs=[p for p in gen.rglob('*') if p.is_file() and p.name!='fanal.db' and (p.name.endswith(('.db','.sqlite','.sqlite3')) or p.name=='metadata.json')]
+              if not fs:raise RuntimeError('No DB payload')
+              return {str(p.relative_to(gen)):sha(p) for p in sorted(fs)}
+          def fingerprint(report):
+              data=json.loads(report.read_text())
+              if tool=='trivy':
+                  rows=[[r.get('Target'),r.get('Type'),v.get('VulnerabilityID'),v.get('PkgName'),v.get('InstalledVersion'),v.get('FixedVersion')] for r in data.get('Results',[]) for v in (r.get('Vulnerabilities') or [])]
+              else:
+                  rows=[[m['vulnerability']['id'],m['artifact']['name'],m['artifact']['version'],m['artifact']['type']] for m in data.get('matches',[])]
+              if not any('log4j-core' in str(r) for r in rows):raise RuntimeError('Expected Java dependency not detected')
+              return len(rows),hashlib.sha256(json.dumps(sorted(rows,key=lambda x:json.dumps(x))).encode()).hexdigest()
+          def scan(agent,exe,gen,label,image,backend='fs'):
+              cwd,env=agent; report=cwd/(label+'.json');env=dict(env)
+              env[tool.upper()+'_PATH']=str(exe);env['INPUT_WORKINGDIRECTORY']=str(cwd)
+              if tool=='trivy':
+                  env.update(INPUT_COMMAND='image',INPUT_INPUT=str(image),INPUT_CACHEBACKEND=backend,INPUT_OFFLINESCAN='true',INPUT_SCANNERS='vuln',INPUT_FORMAT='json',INPUT_OUTPUT=str(report),INPUT_EXITCODE='0',INPUT_TIMEOUT='120s')
+              else:env.update(GRYPE_CHECK_FOR_APP_UPDATE='false',INPUT_TARGET='docker-archive:'+str(image),INPUT_OUTPUT='json',INPUT_FILE=str(report))
+              return launch(label,['node',repo/(cap+'Scan')/'index.js'],cwd,env),report
+          def scan_finish(pair):
+              proc,report=pair;_,start,end,_=finish(proc,timeout=180)
+              count,fp=fingerprint(report);event('findings',name=proc[3],count=count,hash=fp)
+              report.unlink();return start,end,fp
+
+          def cache(agent):
+              return P.Path(agent[1]['AGENT_TOOLSDIRECTORY'])/'pitinga-scanner-cache'/tool
+          def install_checked(agent,label,version=ver):
+              log,*_=finish(installer(agent,label,version))
+              exe=binary(log).resolve(); assert exe.is_relative_to(P.Path(agent[1]['AGENT_TOOLSDIRECTORY']).resolve())
+              key='PITINGA_'+tool.upper()+'_DB_DIR'
+              values=re.findall(r'##vso\[task.setvariable variable='+key+r';\](.*)',log)
+              assert values and values[-1].strip()==str(cache(agent)),log
+              agent[1][key]=values[-1].strip()
+              assert 'GLOBAL_BINARY_USED' not in log
+              if tool=='grype':
+                  syft=re.search(r'##vso\[task.setvariable variable=SYFT_PATH;\](.+)',log)
+                  assert syft and P.Path(syft.group(1).strip()).resolve().is_relative_to(P.Path(agent[1]['AGENT_TOOLSDIRECTORY']).resolve())
+              return exe,log
+          # Prepare two distinct Java images in separate agent workspaces.
+          finish(launch('pull-base',['docker','pull','eclipse-temurin:25-jre-alpine'],a[0]))
+          for i,(cwd,env) in enumerate((a,b),1):
+              finish(launch(f'jar-{i}',['curl','-fLsS','--retry','3','https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-core/2.14.1/log4j-core-2.14.1.jar','-o',cwd/'log4j-core-2.14.1.jar'],cwd))
+              (cwd/'Dockerfile').write_text('FROM eclipse-temurin:25-jre-alpine\nCOPY log4j-core-2.14.1.jar /opt/app/\nRUN for n in 1 2 3 4; do dd if=/dev/zero bs=1M count=128 2>/dev/null | sha256sum; done; printf '+str(i)+' > /opt/build-id\n')
+          def build(agent,i):
+              cwd,_=agent; finish(launch(f'build-{i}',['docker','build','--no-cache','-t',f'isolated-lab:{i}',cwd],cwd))
+              finish(launch(f'save-{i}',['docker','save',f'isolated-lab:{i}','-o',cwd/'image.tar'],cwd))
+              event('image',agent=i,sha256=sha(cwd/'image.tar'))
+          # A's job: build, installer, native DB update, scan, then repeated sequential scans.
+          build(a,1)
+          exe_a,log_a=install_checked(a,'install-a')
+          ma=manifest(cache(a));ha=sha(exe_a)
+          _,_,ref_a=scan_finish(scan(a,exe_a,cache(a),'reference-a',a[0]/'image.tar','fs'))
+          stop=threading.Event();started=threading.Event()
+          def readers():
+              rows=[]
+              for i in range(180):
+                  if stop.is_set():break
+                  pair=scan(a,exe_a,cache(a),f'a-scan-{i}',a[0]/'image.tar','memory' if tool=='trivy' else 'native')
+                  started.set()
+                  rows.append(scan_finish(pair))
+              return rows
+          with cf.ThreadPoolExecutor(max_workers=1) as pool:
+              rf=pool.submit(readers)
+              try:
+                  assert started.wait(30)
+                  b_start=time.monotonic()
+                  build(b,2)
+                  update_start=time.monotonic()
+                  exe_b,log_b=install_checked(b,'cold-install-b')
+                  update_end=time.monotonic()
+                  assert exe_a!=exe_b and sha(exe_a)==sha(exe_b)
+                  assert cache(a).resolve()!=cache(b).resolve()
+                  mb=manifest(cache(b))
+                  _,_,ref_b=scan_finish(scan(b,exe_b,cache(b),'scan-b',b[0]/'image.tar','fs'))
+                  b_end=time.monotonic()
+              finally:stop.set()
+              reads=rf.result()
+          overlap=sum(s<update_end and e>update_start for s,e,_ in reads)
+          assert overlap>0 and all(fp==ref_a for _,_,fp in reads)
+          assert manifest(cache(a))==ma and sha(exe_a)==ha
+          assert manifest(cache(b))==mb
+          event('isolation-verified',reader_scans=len(reads),overlap_update=overlap,a_binary_unchanged=True,a_db_unchanged=True,b_distinct_tools=True,b_distinct_db=True,job_b_seconds=b_end-b_start)
+          # Sequential next job on each agent reuses its own installation and DB. No two jobs on one agent.
+          for agent,exe,ref,label in ((a,exe_a,ref_a,'a'),(b,exe_b,ref_b,'b')):
+              same,log=install_checked(agent,'warm-install-'+label)
+              assert same==exe and 'Reusing' in log
+              _,_,fp=scan_finish(scan(agent,exe,cache(agent),'warm-scan-'+label,agent[0]/'image.tar','fs'))
+              assert fp==ref
+          # B can change scanner version without affecting A. Install only; no cross-version DB assumption.
+          alt_b,_=install_checked(b,'different-version-b',alt)
+          assert alt_b!=exe_b and sha(exe_a)==ha and manifest(cache(a))==ma
+          # Both scanners must never touch common user-profile DB or global dummy binary.
+          assert not (shared_home/'.cache'/tool).exists()
+          event('verdict',status='PASS',overlap_update=overlap,distinct_tool_roots=True,global_binary_ignored=True,shared_home_cache_unused=True)
+          PY
+          python3 -m py_compile "$RUNNER_TEMP/agents.py"
+      - name: Run two agent lifecycle with real scanners and Docker
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -u "$RUNNER_TEMP/agents.py"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: grype-managed-db-results
+          path: ${{ runner.temp }}/agent-lab/results/
+          if-no-files-found: warn
+          retention-days: 14

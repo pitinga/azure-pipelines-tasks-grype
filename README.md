@@ -25,15 +25,20 @@ Two independent Node24 tasks (agent >= 4.265.1). GrypeInstaller@0 installs offic
     exclude: |
       **/node_modules/**
       **/.git/**
-  env:
-    GRYPE_DB_AUTO_UPDATE: 'true'
 ```
 
 Unspecified flags are omitted; explicit true and false are sent. Strings are native values; repeated flags use one value per line or JSON arrays. The task does not maintain allowlists of output formats, severity, scope, or sort values; Grype validates them. Exit code 2 from Grype fails the step, as do other nonzero exit codes. Use Azure's `continueOnError` only when intended.
 
+
+## Agent-local databases and concurrent scanners
+
+Each self-hosted agent should have its own physical `$(Agent.ToolsDirectory)` (normally `$(Agent.WorkFolder)/_tool`). **Do not configure multiple concurrently scanning agents to share this directory.** A shared override can cause database/cache contention or corruption; administrators are responsible for coordination in that configuration. Existing binary installation locks remain, but they do not coordinate database reads and updates. Separate agents and VMs with independent directories do not need shared database locks.
+
+The installer uses verified version-specific executables from the agent tools directory, not system-installed binaries. By default, `prepareDatabase: true` prepares the persistent database at `$(Agent.ToolsDirectory)/pitinga-scanner-cache/grype` on each Installer invocation, including binary cache hits, using native update/freshness checks. Set `prepareDatabase: false` for binary-only installation. Update failure fails the Installer; the managed database path is only exposed after successful preparation. No automatic remote fallback or relaxed native validation is added. In the same job, Scan uses the Installer's executable and prepared database, disables automatic database updates unless explicitly overridden, and retains native analysis behavior. Syft has no Grype vulnerability database to update. Explicit cache environment or configuration inputs opt out of managed cache defaults; explicit update settings remain native overrides. Database management commands remain available. Standalone Scan without a prepared database preserves existing native behavior, including PATH lookup. Keep managed scans and database preparation sequential within each agent job; path isolation is not a security boundary between workloads sharing an OS account.
+
 ## Complete task input reference
 
-See [all Installer and Scan inputs, declared types, required status and task defaults](docs/TASK-INPUTS.md). Empty native inputs preserve configuration and environment defaults.
+See [all Installer and Scan inputs, declared types, required status and task defaults](docs/TASK-INPUTS.md). Empty native inputs preserve configuration and environment defaults except for managed database settings.
 
 ## Native CLI inputs
 
