@@ -25,15 +25,20 @@ Two independent Node24 tasks (agent >= 4.265.1). GrypeInstaller@0 installs offic
     exclude: |
       **/node_modules/**
       **/.git/**
-  env:
-    GRYPE_DB_AUTO_UPDATE: 'true'
 ```
 
 Unspecified flags are omitted; explicit true and false are sent. Strings are native values; repeated flags use one value per line or JSON arrays. The task does not maintain allowlists of output formats, severity, scope, or sort values; Grype validates them. Exit code 2 from Grype fails the step, as do other nonzero exit codes. Use Azure's `continueOnError` only when intended.
 
+
+## Agent-local databases and concurrent scanners
+
+Each self-hosted agent should have its own physical `$(Agent.ToolsDirectory)` (normally `$(Agent.WorkFolder)/_tool`). **Do not configure multiple concurrently scanning agents to share this directory.** A shared override can cause database/cache contention or corruption; administrators are responsible for coordination in that configuration. Existing binary installation locks remain, but they do not coordinate database reads and updates. Separate agents and VMs with independent directories do not need shared database locks.
+
+The installer uses verified version-specific executables from the agent tools directory, not system-installed binaries. By default, `prepareDatabase: true` prepares the persistent database at `$(Agent.ToolsDirectory)/pitinga-scanner-cache/grype` on each Installer invocation, including binary cache hits, using native update/freshness checks. Set `prepareDatabase: false` for binary-only installation. Update failure fails the Installer; the managed database path is only exposed after successful preparation. No automatic remote fallback or relaxed native validation is added. In the same job, Scan uses the Installer's executable and prepared database, disables automatic database updates unless explicitly overridden, and retains native analysis behavior. Syft has no Grype vulnerability database to update. Explicit cache environment or configuration inputs opt out of managed cache defaults; explicit update settings remain native overrides. Database management commands remain available. Standalone Scan without a prepared database preserves existing native behavior, including PATH lookup. Keep managed scans and database preparation sequential within each agent job; path isolation is not a security boundary between workloads sharing an OS account. The adjacent `.verified` digest detects accidental corruption, not deliberate replacement of both the binary and marker by a process with write access. Use separate trusted agent pools, OS identities and cache directories for mutually untrusted workloads; do not reuse a writable cache across trust boundaries.
+
 ## Complete task input reference
 
-See [all Installer and Scan inputs, declared types, required status and task defaults](docs/TASK-INPUTS.md). Empty native inputs preserve configuration and environment defaults.
+See [all Installer and Scan inputs, declared types, required status and task defaults](docs/TASK-INPUTS.md). Empty native inputs preserve configuration and environment defaults except for managed database settings.
 
 ## Native CLI inputs
 
@@ -135,7 +140,7 @@ The installer rehashes cached executables using SHA-256 recorded after verified 
 
 The manual `publish-public.yml` workflow defaults to `publish-oidc`, which submits the existing CI-approved GitHub Release VSIX using a short-lived Marketplace credential obtained from GitHub OIDC. The `oidc-probe` mode is read-only and remains available for diagnostics. Configure the Marketplace trusted publishing policy for this repository, the workflow filename and the `marketplace-production` GitHub environment restricted to `main`. Publication checks the release digest, CI provenance, task identity and duplicate Marketplace versions. No permanent PAT or repository secret is required. Marketplace publication is manual and independent of GitHub Releases.
 
-TFX tooling is isolated under .github/tools/tfx with an npm lockfile; npm ci and npm audit gate packaging and manual Marketplace workflows. TFX stays at 0.24.2, with glob 13.0.7 and minimatch 11.0.1 overrides validated against GHSA-3g3m-2fjr-6pw4 and GHSA-g3hv-75wg-m249. These are CI-only dependencies, not bundled into the VSIX. Use Node24 for all tooling. No force audit fix or downgrade.
+TFX tooling is isolated under .github/tools/tfx with an npm lockfile; npm ci and npm audit gate packaging and manual Marketplace workflows. The exact TFX version and security overrides are maintained in [.github/tools/tfx/package.json](.github/tools/tfx/package.json) and its lockfile; these are the authoritative dependency versions. These are CI-only dependencies, not bundled into the VSIX. Use Node24 for all tooling. No force audit fix or downgrade.
 
 ## 0.1.6 improvements
 
@@ -160,3 +165,12 @@ All three extensions can be installed and used independently.
 | Database Migration Tasks for Flyway OSS | Install, execute and audit Flyway OSS migrations. | [Marketplace](https://marketplace.visualstudio.com/items?itemName=pitinga.pitinga-database-migration-tasks) · [GitHub](https://github.com/pitinga/azure-pipelines-tasks-flyway) |
 
 [Complete extension catalog](https://github.com/pitinga/azure-pipelines-tasks-vulnerability-reports/blob/main/docs/EXTENSIONS.md) · [View all Marketplace extensions](https://marketplace.visualstudio.com/publishers/pitinga) · [GitHub projects](https://github.com/pitinga)
+
+
+### Cancellation and lock recovery
+
+On SIGINT, SIGTERM or Windows SIGBREAK, the Node task requests cancellation, stops the active direct native child (escalating after one second on Unix), waits for closure and prevents subsequent native commands or success publication. Installer HTTP requests and lock waits observe cancellation. This supplements Azure agent process-tree cleanup; forced termination and detached descendants are not guaranteed to be cleaned up. Windows retries transient owned lock cleanup errors for at most two seconds without recursive deletion or lock stealing. Persistent failures require operator inspection. A valid observed lock has a 15-minute wait; unobservable Windows EPERM is retried for at most two seconds to distinguish deletion races from permission denial.
+
+Version probes use the same cancellation-aware asynchronous child lifecycle as scans, with a 30-second timeout and a 1 MiB limit per output stream. The regular validation matrix exercises a real critical vulnerability threshold and clean fixture on every enabled OS, including Windows.
+
+GitHub Actions are pinned to full upstream commit SHAs with their major version recorded in comments. To update a pin, resolve the intended upstream release, verify its Node24 runtime and review the change in a pull request; keep validation and packaging green. The manual Copilot review CLI update policy remains separate from release CI.

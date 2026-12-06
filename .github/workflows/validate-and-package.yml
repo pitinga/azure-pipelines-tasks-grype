@@ -35,10 +35,10 @@ jobs:
         # TEMPORARY: macOS suspended 2026-12-04; restore macos-latest on 2026-12-11.
         os: [ubuntu-latest, windows-latest]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
           package-manager-cache: false
@@ -59,6 +59,7 @@ jobs:
           GRYPE_VERSION_REQUESTED: '0.122.0'
           SYFT_VERSION_REQUESTED: '1.57.2'
           SMOKE_FULL_SCAN: 'false'
+          SMOKE_THRESHOLD: 'true'
         run: node tools/smoke-real.js
       - name: Test selected real downloads and optional SBOM scan
         if: github.event_name == 'workflow_dispatch' && inputs.realDownloads
@@ -72,10 +73,10 @@ jobs:
     runs-on: ubuntu-latest
     needs: validate
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
           package-manager-cache: false
@@ -83,7 +84,7 @@ jobs:
         run: npm run package:vsix
       - name: Validate Marketplace package
         run: npm run verify:vsix
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: grype-syft-vsix
           path: dist/*.vsix

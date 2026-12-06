@@ -8,11 +8,11 @@ const root=path.resolve(__dirname,'..');
 const config=(values={})=>[(name,fallback='')=>values[name]??fallback,(name,fallback=false)=>values[name]??fallback];
 test('Manifest: two independent original Node24 tasks',()=>{
  const manifest=require('../vss-extension.json'),installer=require('../GrypeInstaller/task.json'),scanner=require('../GrypeScan/task.json');
- assert.equal(manifest.version,'0.1.11');assert.equal(manifest.public,true);assert.equal(manifest.id,'azure-pipelines-tasks-grype');assert.equal(manifest.publisher,'pitinga');
+ assert.equal(manifest.version,'0.1.12');assert.equal(manifest.public,true);assert.equal(manifest.id,'azure-pipelines-tasks-grype');assert.equal(manifest.publisher,'pitinga');
  assert.deepEqual(manifest.contributions.map(x=>x.properties.name),['GrypeInstaller','GrypeScan']);
  for(const t of [installer,scanner]){assert.deepEqual(Object.keys(t.execution),['Node24']);assert.equal(t.minimumAgentVersion,'4.265.1');assert.equal(t.version.Major,0);}
  assert.notEqual(installer.id,scanner.id);
- assert.equal(installer.inputs.length,2);assert.equal(installer.inputs[0].defaultValue,'latest');assert.equal(installer.inputs[1].defaultValue,'latest');
+ assert.equal(installer.inputs.length,3);assert.equal(installer.inputs[0].defaultValue,'latest');assert.equal(installer.inputs[1].defaultValue,'latest');
  const names=scanner.inputs.map(x=>x.name);
  assert.deepEqual(new Set(names),new Set([...NATIVE,'command','target','arguments','workingDirectory','generateSbom','sbomFile','options']));
  assert.equal(require('../package.json').engines.node,'>=24');
@@ -306,7 +306,7 @@ function assertRequiredRunnerMatrix(workflow) {
 }
 test('Node24 pipeline matrix, modern GitHub Actions, no Node20',()=>{
  const ci=fs.readFileSync(path.join(root,'.github/workflows/validate-and-package.yml'),'utf8');
- for(const expected of ['actions/checkout@v7','actions/setup-node@v7','actions/upload-artifact@v7',"node-version: '24'",'windows-latest','ubuntu-latest'])assert.ok(ci.includes(expected));
+ for(const expected of ['actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1','actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce','actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9',"node-version: '24'",'windows-latest','ubuntu-latest'])assert.ok(ci.includes(expected));
  assertRequiredRunnerMatrix(ci);
  assert.ok(!ci.includes('Node20'));
 });
@@ -329,7 +329,7 @@ test('Optional manual smoke checks use Node24 and real matrix downloads without 
 
 test('MIT license included in VSIX with explicit asset and byte-level verification',()=>{
  const m=require('../vss-extension.json');
- assert.equal(m.version,'0.1.11');
+ assert.equal(m.version,'0.1.12');
  assert.equal(require('../package.json').version,m.version);
  assert.equal(m.content.license.path,'LICENSE');
  assert.ok(m.files.some(f=>f.path==='LICENSE'&&f.addressable===true));
@@ -355,7 +355,7 @@ test('Marketplace public identity and product title',()=>{
  assert.equal(manifest.publisher,'pitinga');
  assert.equal(manifest.id,'azure-pipelines-tasks-grype');
  assert.equal(manifest.name,'Grype - Installer & Scanner');
- assert.equal(manifest.version,'0.1.11');
+ assert.equal(manifest.version,'0.1.12');
  assert.equal(manifest.public,true);
 });
 
@@ -387,16 +387,28 @@ test('Grype release listens to the real CI workflow name',()=>{
  assert.ok(script.includes(expected));
 });
 
-test('version banner is compact, aligned and verifies Grype and Syft versions',()=>{
+test('version banner is compact, aligned and verifies Grype and Syft versions',async()=>{
  const {probeVersion,versionBanner}=require('../lib/cli'),fs=require('node:fs'),path=require('node:path');
  for(const [tool,version] of [['grype','0.122.1'],['syft','1.57.2']]){
   const mock=()=>({status:0,stdout:'Application: '+tool+'\nVersion: '+version+'\nBuildDate: omitted'});
-  assert.equal(probeVersion(tool,['version'],{expected:version},mock),version);
-  assert.throws(()=>probeVersion(tool,['version'],{expected:'9.9.9'},mock),/mismatch/);
-  assert.throws(()=>probeVersion(tool,['version'],{expected:version},()=>({status:2})),/failed/);
+  assert.equal(await probeVersion(tool,['version'],{expected:version},mock),version);
+  await assert.rejects(()=>probeVersion(tool,['version'],{expected:'9.9.9'},mock),/mismatch/);
+  await assert.rejects(()=>probeVersion(tool,['version'],{expected:version},()=>({status:2})),/failed/);
  }
  const file=path.resolve('grype.exe'),lines=versionBanner([['Grype Version','0.122.1'],['Grype Path',file],['Syft Version','1.57.2'],['Syft Path',path.resolve('syft.exe')]]).split('\n');
  assert.equal(lines[0],'='.repeat(78));assert.equal(lines.at(-1),lines[0]);assert.ok(lines.slice(1,-1).every(line=>line.indexOf(':')===22));assert.ok(lines[2].endsWith(file));
  assert.ok(fs.readFileSync(path.resolve(__dirname,'../lib/installer.js'),'utf8').includes("$ProgressPreference='SilentlyContinue'"));
  assert.equal(require('../GrypeInstaller/task.json').author,'Abner Pitinga');assert.equal(require('../GrypeScan/task.json').author,'Abner Pitinga');
+});
+
+test('Workflow actions use immutable full commit pins',()=>{
+ const fs=require('node:fs'),path=require('node:path'),dir=path.resolve(__dirname,'../.github/workflows');
+ for(const file of fs.readdirSync(dir).filter(f=>/\.ya?ml$/.test(f))){
+  const source=fs.readFileSync(path.join(dir,file),'utf8');
+  for(const match of source.matchAll(/^\s*(?:-\s+)?uses:\s+(actions\/[a-z-]+)@(\S+)/gm))assert.match(match[2],/^[0-9a-f]{40}$/i,file+': '+match[1]);
+ }
+});
+test('Regular validation runs real threshold smoke on all active OS lanes',()=>{
+ const fs=require('node:fs'),path=require('node:path');const ci=fs.readFileSync(path.resolve(__dirname,'../.github/workflows/validate-and-package.yml'),'utf8');
+ assert.match(ci,/SMOKE_THRESHOLD: 'true'/);assert.doesNotMatch(ci,/SMOKE_THRESHOLD:.*matrix\.os/);
 });

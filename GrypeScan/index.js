@@ -137,15 +137,23 @@ function logReports(before){
 function binaryVersion(executable,cwd,env){
  return probeVersion(executable,['version'],{cwd,env});
 }
-function logVersionHeader(grype,syft,cwd,env){
- const fields=[['Grype Version',binaryVersion(grype,cwd,env)],['Grype Path',grype]];
- if(syft)fields.push(['Syft Version',binaryVersion(syft,cwd,env)],['Syft Path',syft]);
+async function logVersionHeader(grype,syft,cwd,env){
+ const fields=[['Grype Version',await binaryVersion(grype,cwd,env)],['Grype Path',grype]];
+ if(syft)fields.push(['Syft Version',await binaryVersion(syft,cwd,env)],['Syft Path',syft]);
  fields.push(['Node.js Version',process.versions.node],['Azure Pipelines Agent',env.AGENT_VERSION||'unknown']);
  console.log(versionBanner(fields));
 }
+function managedEnvironment(plan,env=process.env){
+ const directory=env.PITINGA_GRYPE_DB_DIR;
+ if(!directory||env.GRYPE_DB_CACHE_DIR||env.GRYPE_CONFIG||plan.opts.has('config')||plan.opts.has('profile'))return env;
+ const result={...env,GRYPE_DB_CACHE_DIR:directory};
+ if(!plan.command.length&&!['help','version'].some(n=>String(plan.opts.get(n)).toLowerCase()==='true'))result.GRYPE_DB_AUTO_UPDATE ??= 'false';
+ return result;
+}
 async function main(){try{
  const cwd=ado.validDirectory(ado.input('workingDirectory',process.env.SYSTEM_DEFAULTWORKINGDIRECTORY||process.cwd()));
- const plan=buildArgs();const grype=path.resolve(locate('grype'));const env=process.env;
+ const plan=buildArgs();if(process.env.PITINGA_GRYPE_DB_DIR&&!process.env.GRYPE_PATH)throw Error('Prepared Grype cache requires GRYPE_PATH from GrypeInstaller in the same job.');
+ const grype=path.resolve(locate('grype'));const env=managedEnvironment(plan);
  let sbomPath=null,removeSbom=false;
  try{
   let args=plan.args,reports=[],syft=null;
@@ -155,15 +163,16 @@ async function main(){try{
    const prepared=syftPlan(plan,sbomPath);
    if(protectedInputs(plan,cwd).some(input=>sameFile(sbomPath,input)))throw new Error('SBOM must not overwrite scan target or input');
    reports=prepareReportPaths(plan,cwd,[sbomPath]);
+   if(process.env.PITINGA_GRYPE_DB_DIR&&!process.env.SYFT_PATH)throw Error('Prepared Grype cache requires SYFT_PATH when generating an SBOM.');
    syft=path.resolve(locate('syft'));
-   logVersionHeader(grype,syft,cwd,env);
+   await logVersionHeader(grype,syft,cwd,env);
    removeSbom=!requested;fs.mkdirSync(path.dirname(sbomPath),{recursive:true});
    await execute(syft,prepared.syftArgs,{cwd,env});
    if(!fs.existsSync(sbomPath)||fs.statSync(sbomPath).size===0)throw new Error('Syft did not produce a valid SBOM');
    args=prepared.grypeArgs;
   }else{
    reports=prepareReportPaths(plan,cwd);
-   logVersionHeader(grype,null,cwd,env);
+   await logVersionHeader(grype,null,cwd,env);
   }
   const before=new Map(reports.map(file=>[file,reportStamp(file)]));
   try{await execute(grype,args,{cwd,env});}
@@ -172,5 +181,5 @@ async function main(){try{
   ado.complete('Grype completed.');
  }finally{if(sbomPath&&removeSbom&&fs.existsSync(sbomPath))fs.rmSync(sbomPath,{force:true});}
 }catch(error){ado.failed(error);}}
-if(require.main===module)main();
-module.exports={NATIVE,BOOLEAN,REPEAT,nativeName,list,flagArgs,buildArgs,syftPlan,prepareReportPaths,canonicalPath,sameFile,logReports,binaryVersion,main};
+if(require.main===module)require('./lib/cli').runTask(main);
+module.exports={NATIVE,BOOLEAN,REPEAT,nativeName,list,flagArgs,buildArgs,syftPlan,prepareReportPaths,canonicalPath,sameFile,logReports,binaryVersion,managedEnvironment,main};
