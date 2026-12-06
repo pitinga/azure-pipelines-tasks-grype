@@ -1,0 +1,213 @@
+name: Grype Java and DB Refresh Lab
+on:
+  push:
+    branches: [experiment/grype-db-concurrency]
+    paths: [.github/workflows/grype-java-db-refresh-lab.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    if: github.ref == 'refs/heads/experiment/grype-db-concurrency'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      LAB_TOOL: grype
+    steps:
+      - name: Prepare verified scanner and Java fixture image
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          mkdir -p scanner-refresh-lab/{bin,results,generations,fixture}
+          cd scanner-refresh-lab
+          url=https://github.com/anchore/grype/releases/download/v0.122.1
+          archive=grype_0.122.1_linux_amd64.tar.gz
+          curl -fLsS --retry 3 "$url/$archive" -o "$archive"
+          curl -fLsS --retry 3 "$url/grype_0.122.1_checksums.txt" -o checksums.txt
+          awk -v f="$archive" '$2 == f || $2 == "*"f {print}' checksums.txt > asset.sha256
+          test "$(wc -l < asset.sha256)" = 1
+          sha256sum -c asset.sha256
+          tar -xzf "$archive" -C bin grype
+          bin/grype version | tee results/version.txt
+          curl -fLsS --retry 3 https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-core/2.14.1/log4j-core-2.14.1.jar -o fixture/log4j-core-2.14.1.jar
+          printf '%s\n' 'FROM eclipse-temurin:25-jre-alpine' 'COPY log4j-core-2.14.1.jar /opt/fixture/log4j-core-2.14.1.jar' > fixture/Dockerfile
+          docker build --pull -t lab-java-fixture:local fixture
+          docker image inspect lab-java-fixture:local > results/image-inspect.json
+          docker save lab-java-fixture:local -o java-image.tar
+          sha256sum java-image.tar fixture/log4j-core-2.14.1.jar > results/input-sha256.txt
+          { nproc; free -m; df -h .; uname -a; } > results/runner.txt
+      - name: Benchmark real scans and staged refresh
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/scanner-refresh-lab"
+          python3 -u - <<'PY'
+          import concurrent.futures as cf
+          import fcntl, hashlib, json, os, pathlib as P, subprocess as sp, threading, time
+          root=P.Path.cwd(); results=root/'results'; generations=root/'generations'
+          tool=os.environ['LAB_TOOL']; exe=str(root/'bin'/tool); image=str(root/'java-image.tar')
+          events=[]; batches=[]; writer_rows=[]; lock=threading.Lock()
+          def event(name,**kw):
+              with lock:
+                  row=dict(event=name,t=round(time.monotonic(),6),**kw); events.append(row); print(json.dumps(row),flush=True)
+          def env_for(gen,auto=False):
+              env=os.environ.copy()
+              if tool=='grype':
+                  env.update(GRYPE_DB_CACHE_DIR=str(gen),GRYPE_DB_AUTO_UPDATE=str(auto).lower(),GRYPE_CHECK_FOR_APP_UPDATE='false')
+              return env
+          def run(cmd,log,env=None,timeout=600):
+              with log.open('wb') as f:
+                  try: return sp.run(cmd,env=env,stdout=f,stderr=sp.STDOUT,timeout=timeout).returncode
+                  except sp.TimeoutExpired: return 124
+          def db_manifest(gen):
+              # Hash database payloads and metadata; exclude transient lock/cache files.
+              files=[p for p in gen.rglob('*') if p.is_file() and (p.name.endswith(('.db','.sqlite','.sqlite3')) or p.name=='metadata.json') and p.name!='fanal.db']
+              if tool=='trivy':
+                  files=[p for p in files if p.relative_to(gen).parts[0] in ('db','java-db')]
+              if not files: raise RuntimeError('No database files found in '+str(gen))
+              return {str(p.relative_to(gen)):{'bytes':p.stat().st_size,'sha256':hashlib.file_digest(p.open('rb'),'sha256').hexdigest()} for p in sorted(files)}
+          def prepare(gen,label):
+              gen.mkdir(parents=True,exist_ok=False)
+              if tool=='trivy':
+                  for flag in ('--download-db-only','--download-java-db-only'):
+                      rc=run([exe,'image','--cache-dir',str(gen),flag,'--timeout','8m'],results/f'{label}-{flag[2:]}.log')
+                      if rc: raise RuntimeError(f'{flag} exited {rc}')
+                  for f in ('db/trivy.db','db/metadata.json','java-db/trivy-java.db','java-db/metadata.json'):
+                      if not (gen/f).is_file(): raise RuntimeError('Missing '+f)
+              else:
+                  rc=run([exe,'db','update'],results/f'{label}-db-update.log',env_for(gen,True))
+                  if rc: raise RuntimeError(f'grype db update exited {rc}')
+                  if run([exe,'db','status'],results/f'{label}-db-status.log',env_for(gen)): raise RuntimeError('grype db status failed')
+              manifest=db_manifest(gen)
+              (results/f'{label}-db-manifest.json').write_text(json.dumps(manifest,indent=2))
+              return manifest
+          def findings(path):
+              j=json.loads(path.read_text())
+              if tool=='trivy':
+                  rows=[[r.get('Target'),r.get('Type'),v.get('VulnerabilityID'),v.get('PkgName'),v.get('InstalledVersion'),v.get('FixedVersion'),v.get('Severity')] for r in j.get('Results',[]) for v in (r.get('Vulnerabilities') or [])]
+                  java=any('log4j-core' in str(v) for v in rows)
+              else:
+                  rows=[[m['vulnerability']['id'],m['artifact']['name'],m['artifact']['version'],m['artifact']['type'],m['vulnerability'].get('severity'),m['vulnerability'].get('fix')] for m in j.get('matches',[])]
+                  java=any('log4j-core' in str(v) for v in rows)
+              return len(rows),hashlib.sha256(json.dumps(sorted(rows,key=lambda x:json.dumps(x,sort_keys=True)),sort_keys=True).encode()).hexdigest(),java
+          def rss(pid):
+              try:
+                  for l in P.Path(f'/proc/{pid}/status').read_text().splitlines():
+                      if l.startswith('VmRSS:'):return int(l.split()[1])
+              except (OSError,ProcessLookupError): pass
+              return 0
+          def scan(gen,backend,label):
+              report=results/f'{label}.json'; log=results/f'{label}.log'
+              if tool=='trivy':
+                  cmd=[exe,'image','--input',image,'--cache-dir',str(gen),'--cache-backend',backend,'--skip-db-update','--skip-java-db-update','--offline-scan','--scanners','vuln','--format','json','--exit-code','0','--timeout','150s','--output',str(report)]
+              else:
+                  cmd=[exe,'docker-archive:'+image,'-o','json','--file',str(report)]
+              started=time.monotonic(); peak=0; rc=None; error=None
+              with log.open('wb') as f:
+                  p=sp.Popen(cmd,env=env_for(gen),stdout=f,stderr=sp.STDOUT)
+                  while p.poll() is None:
+                      peak=max(peak,rss(p.pid))
+                      if time.monotonic()-started>165: p.kill(); error='timeout'; break
+                      time.sleep(.05)
+                  rc=p.wait()
+              row=dict(label=label,generation=gen.name,backend=backend,start=started,end=time.monotonic(),seconds=round(time.monotonic()-started,3),exit_code=rc,peak_rss_mib=round(peak/1024,1),error=error)
+              if rc==0 and report.is_file():
+                  try: row['findings'],row['hash'],row['java_detected']=findings(report)
+                  except Exception as e: row['error']=str(e)
+              else: row['error']=error or 'scan failed'
+              # Keep compact individual summaries and logs; reports may be large.
+              if report.exists(): report.unlink()
+              event('scan',**row)
+              return row
+          def batch(gen,backend,n,label):
+              barrier=threading.Barrier(n)
+              def worker(i):
+                  barrier.wait(); return scan(gen,backend,f'{label}-{i}')
+              start=time.monotonic()
+              with cf.ThreadPoolExecutor(max_workers=n) as pool: rows=list(pool.map(worker,range(n)))
+              out=dict(label=label,backend=backend,workers=n,wall_s=round(time.monotonic()-start,3),successful=sum(r['error'] is None for r in rows),scans=rows)
+              batches.append(out); event('batch',**{k:v for k,v in out.items() if k!='scans'})
+              return rows
+          def publish(gen):
+              tmp=root/'current.tmp'; tmp.write_text(gen.name+'\n'); os.replace(tmp,root/'current')
+          def current(): return generations/(root/'current').read_text().strip()
+          def save():
+              (results/'benchmark.json').write_text(json.dumps(dict(tool=tool,batches=batches,writers=writer_rows,events=events),indent=2))
+          old=generations/'gen-1'; new=generations/'gen-2'
+          initial=prepare(old,'initial'); publish(old)
+          baseline=[]
+          for n in (1,5,10):
+              for backend in (('fs','memory') if tool=='trivy' else ('native',)):
+                  for repeat in range(2):
+                      baseline.extend(batch(old,backend,n,f'baseline-{backend}-{n}-{repeat}'))
+                      save()
+          candidate='memory' if tool=='trivy' else 'native'
+          # Actual database downloads run in a new generation while readers use an immutable old path.
+          # Independent file descriptors acquire a Linux advisory lock; this is a lab prototype, not the product lock.
+          writer_start=threading.Event(); writer_done=threading.Event()
+          def writer(i):
+              start=time.monotonic()
+              with (root/'update.lock').open('a') as f:
+                  fcntl.flock(f,fcntl.LOCK_EX)
+                  acquired=time.monotonic()
+                  try:
+                      if current()!=old:
+                          row=dict(writer=i,status='reused',start=start,acquired=acquired,end=time.monotonic())
+                      else:
+                          writer_start.set(); event('update-start',writer=i)
+                          manifest=prepare(new,'refresh')
+                          publish(new)
+                          row=dict(writer=i,status='published',start=start,acquired=acquired,end=time.monotonic(),same_db_manifest=manifest==initial)
+                          event('update-published',writer=i)
+                  except Exception as e:
+                      row=dict(writer=i,status='failed',start=start,acquired=acquired,end=time.monotonic(),error=str(e))
+                  finally:
+                      fcntl.flock(f,fcntl.LOCK_UN)
+                  writer_rows.append(row); event('writer',**row)
+                  return row
+          def reader(i):
+              # At most five reader processes at once. Keep reading the pinned old generation
+              # across publication; later batches use current() to acquire the new generation.
+              rows=[]
+              for k in range(3): rows.append(scan(old,candidate,f'during-{i}-{k}'))
+              return rows
+          with cf.ThreadPoolExecutor(max_workers=7) as pool:
+              w1=pool.submit(writer,1)
+              if not writer_start.wait(30): raise RuntimeError('Writer did not acquire lock')
+              w2=pool.submit(writer,2)
+              rr=[pool.submit(reader,i) for i in range(5)]
+              during=[r for f in rr for r in f.result()]
+              writers=[w1.result(),w2.result()]
+          published=[w for w in writers if w['status']=='published']
+          overlap=sum(any(r['start']<w['end'] and r['end']>w['acquired'] for w in published) for r in during)
+          batches.append(dict(label='during-refresh',backend=candidate,workers=5,successful=sum(r['error'] is None for r in during),scans=during,overlapping_scans=overlap))
+          old_unchanged=db_manifest(old)==initial
+          event('old-db-verification',unchanged=old_unchanged,overlapping_scans=overlap)
+          after=batch(current(),candidate,5,'after-refresh')
+          # Controlled failure: a real native command fails in a staging directory; do not publish.
+          before=current(); failed=generations/'failed-stage'; failed.mkdir()
+          rc=run([exe,'--not-a-real-lab-flag'],results/'failed-refresh.log',env_for(failed),timeout=30)
+          event('failed-stage',exit_code=rc,previous_generation_preserved=current()==before)
+          save()
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
+              f.write(f'## {tool} concurrency lab — Java image and immutable database generations\n\n')
+              f.write('| Batch | Workers | Successful | Wall seconds |\n|---|---:|---:|---:|\n')
+              for b in batches:f.write(f"| {b['label']} | {b['workers']} | {b['successful']}/{len(b['scans'])} | {b.get('wall_s','—')} |\n")
+              f.write(f'\nWriter results: {[(w["writer"],w["status"]) for w in writers]}; scans overlapping published update: {overlap}; old DB unchanged: {old_unchanged}; failed stage preserved pointer: {current()==before and rc!=0}.\n')
+          oldrows=baseline+during
+          oldhashes={r.get('hash') for r in oldrows if r.get('hash')}
+          afterhashes={r.get('hash') for r in after if r.get('hash')}
+          event('verdict',old_distinct_hashes=len(oldhashes),new_distinct_hashes=len(afterhashes),java_detected=all(r.get('java_detected',False) for r in oldrows+after))
+          save()
+          if (len(published)!=1 or sum(w['status']=='reused' for w in writers)!=1 or overlap==0 or not old_unchanged or rc==0 or current()!=before or len(oldhashes)!=1 or len(afterhashes)!=1 or not all(r['error'] is None and r.get('java_detected',False) for r in oldrows+after)):
+              raise SystemExit('One or more acceptance checks failed; inspect benchmark.json and logs.')
+          PY
+      - name: Preserve lab results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: grype-java-db-refresh-results
+          path: ${{ runner.temp }}/scanner-refresh-lab/results/
+          if-no-files-found: warn
+          retention-days: 14
