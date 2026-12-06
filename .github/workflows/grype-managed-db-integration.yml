@@ -2,7 +2,12 @@ name: Grype Managed Agent Database Integration
 on:
   push:
     branches: [task/pds-007-agent-local-database]
-    paths: [.github/workflows/grype-managed-db-integration.yml]
+    paths:
+      - .github/workflows/grype-managed-db-integration.yml
+      - 'lib/**'
+      - 'GrypeInstaller/**'
+      - 'GrypeScan/**'
+      - 'tests/**'
   workflow_dispatch:
 permissions:
   contents: read
