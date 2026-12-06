@@ -191,3 +191,127 @@ jobs:
           path: ${{ runner.temp }}/agent-lab/results/
           if-no-files-found: warn
           retention-days: 14
+  windows-agents:
+    name: Managed Installer and Scan / Windows
+    if: github.ref == 'refs/heads/task/pds-007-agent-local-database'
+    runs-on: windows-latest
+    timeout-minutes: 35
+    env:
+      LAB_TOOL: grype
+      LAB_VERSION: '0.122.1'
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Run real Windows installers and scanners in separate agent roots
+        shell: pwsh
+        run: |
+          node tools/prepare.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $script = @'
+          'use strict';
+          const assert=require('node:assert/strict'),fs=require('node:fs'),fsp=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto');
+          const {spawn}=require('node:child_process');
+          const {setTimeout:delay}=require('node:timers/promises');
+          const tool=process.env.LAB_TOOL,cap=tool[0].toUpperCase()+tool.slice(1),key='PITINGA_'+tool.toUpperCase()+'_DB_DIR';
+          const repo=process.env.GITHUB_WORKSPACE,root=path.join(process.env.RUNNER_TEMP,'managed-db-windows'),logs=path.join(root,'results');
+          fs.mkdirSync(logs,{recursive:true});
+          const emit=(event,fields={})=>console.log(JSON.stringify({event,...fields}));
+          function agent(name){
+           const work=path.join(root,name,'_work'),cwd=path.join(work,'1','s'),tools=path.join(work,'_tool'),temp=path.join(work,'_temp');
+           for(const d of [cwd,tools,temp])fs.mkdirSync(d,{recursive:true});
+           const env={...process.env,AGENT_TOOLSDIRECTORY:tools,AGENT_WORKFOLDER:work,AGENT_TEMPDIRECTORY:temp,SYSTEM_DEFAULTWORKINGDIRECTORY:cwd,AGENT_NAME:name};
+           for(const k of [key,'TRIVY_PATH','TRIVY_CACHE_DIR','TRIVY_SKIP_DB_UPDATE','TRIVY_SKIP_JAVA_DB_UPDATE','TRIVY_CONFIG','GRYPE_PATH','GRYPE_DB_CACHE_DIR','GRYPE_DB_AUTO_UPDATE','GRYPE_CONFIG','SYFT_PATH'])delete env[k];
+           return {name,work,cwd,tools,temp,env,cache:path.join(tools,'pitinga-scanner-cache',tool)};
+          }
+          function run(agent,label,cmd,args,env=agent.env,timeout=600000){
+           const started=Date.now(),log=path.join(logs,label+'.log'),fd=fs.openSync(log,'w');
+           const child=spawn(cmd,args,{cwd:agent.cwd,env,stdio:['ignore',fd,fd],windowsHide:true});
+           fs.closeSync(fd);
+           return new Promise((resolve,reject)=>{
+            let timedOut=false;const timer=setTimeout(()=>{timedOut=true;child.kill()},timeout);
+            child.once('error',e=>{clearTimeout(timer);reject(e)});
+            child.once('close',(code,signal)=>{
+             clearTimeout(timer);const out=fs.readFileSync(log,'utf8'),ended=Date.now();
+             emit('process',{label,code,signal,seconds:(ended-started)/1000});
+             if(code!==0||timedOut){console.error(out.slice(-8000));reject(Error(label+' failed: '+code+' '+signal));}
+             else resolve({out,started,ended});
+            });
+           });
+          }
+          function value(out,name){
+           const matches=[...out.matchAll(new RegExp('##vso\\[task.setvariable variable='+name+';\\](.*)','g'))];
+           assert.ok(matches.length,'Missing variable '+name);return matches.at(-1)[1].trim();
+          }
+          async function hash(file){
+           const h=crypto.createHash('sha256');for await(const chunk of fs.createReadStream(file))h.update(chunk);return h.digest('hex');
+          }
+          async function manifest(dir){
+           const out={};async function walk(d){
+            for(const item of await fsp.readdir(d,{withFileTypes:true})){
+             const p=path.join(d,item.name);if(item.isDirectory())await walk(p);
+             else if(item.name!=='fanal.db'&&(/\.db$|\.sqlite3?$/.test(item.name)||item.name==='metadata.json'))out[path.relative(dir,p)]=await hash(p);
+            }
+           }
+           await walk(dir);assert.ok(Object.keys(out).length,'No database payload');return out;
+          }
+          async function install(a,label){
+           const env={...a.env,INPUT_PREPAREDATABASE:'true'};
+           if(tool==='trivy')env.INPUT_VERSION=process.env.LAB_VERSION;
+           else Object.assign(env,{INPUT_GRYPEVERSION:process.env.LAB_VERSION,INPUT_SYFTVERSION:'1.57.2',GRYPE_CHECK_FOR_APP_UPDATE:'false'});
+           const r=await run(a,label,process.execPath,[path.join(repo,cap+'Installer','index.js')],env);
+           const exe=value(r.out,tool.toUpperCase()+'_PATH');
+           assert.ok(path.resolve(exe).toLowerCase().startsWith(path.resolve(a.tools).toLowerCase()+path.sep));
+           assert.equal(path.resolve(value(r.out,key)).toLowerCase(),path.resolve(a.cache).toLowerCase());
+           a.env[tool.toUpperCase()+'_PATH']=exe;a.env[key]=value(r.out,key);
+           if(tool==='grype')a.env.SYFT_PATH=value(r.out,'SYFT_PATH');
+           return {...r,exe};
+          }
+          async function scan(a,label){
+           const report=path.join(a.temp,label+'.json'),env={...a.env,INPUT_WORKINGDIRECTORY:a.cwd};
+           if(tool==='trivy')Object.assign(env,{INPUT_COMMAND:'fs',INPUT_TARGET:'.',INPUT_SCANNERS:'vuln',INPUT_FORMAT:'json',INPUT_OUTPUT:report,INPUT_OFFLINESCAN:'true',INPUT_EXITCODE:'0',INPUT_TIMEOUT:'120s'});
+           else Object.assign(env,{INPUT_TARGET:'dir:.',INPUT_OUTPUT:'json',INPUT_FILE:report,GRYPE_CHECK_FOR_APP_UPDATE:'false'});
+           const r=await run(a,label,process.execPath,[path.join(repo,cap+'Scan','index.js')],env,180000);
+           const doc=JSON.parse(await fsp.readFile(report,'utf8'));await fsp.unlink(report);
+           const rows=tool==='trivy'?(doc.Results||[]).flatMap(x=>(x.Vulnerabilities||[]).map(v=>[v.VulnerabilityID,v.PkgName,v.InstalledVersion,v.FixedVersion])):(doc.matches||[]).map(m=>[m.vulnerability.id,m.artifact.name,m.artifact.version]);
+           assert.ok(rows.some(r=>r.join(' ').includes('log4j-core')),'Expected Java findings not detected');
+           const fp=crypto.createHash('sha256').update(JSON.stringify(rows.map(r=>JSON.stringify(r)).sort())).digest('hex');
+           return {...r,fp,count:rows.length};
+          }
+          (async()=>{
+           const a=agent('agent01'),b=agent('agent02');assert.notEqual(a.cache,b.cache);
+           for(const x of [a,b])await run(x,'fixture-'+x.name,'curl.exe',['-fLsS','--retry','3','https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-core/2.14.1/log4j-core-2.14.1.jar','-o',path.join(x.cwd,'log4j-core-2.14.1.jar')]);
+           const first=await install(a,'install-a'),baseline=await scan(a,'reference-a'),before=await manifest(a.cache),binaryHash=await hash(first.exe);
+           let stop=false,readerError;const rows=[];
+           let ready;const started=new Promise(r=>ready=r);
+           const reader=(async()=>{try{for(let n=0;n<400&&!stop;n++){const p=scan(a,'live-a-'+n);ready();rows.push(await p);if(!stop)await delay(500);}}catch(e){readerError=e;ready();}})();
+           let second,other;
+           try{await started;second=await install(b,'install-b');assert.notEqual(first.exe,second.exe);other=await scan(b,'scan-b');}
+           finally{stop=true;await reader;}
+           if(readerError)throw readerError;
+           const overlap=rows.filter(r=>r.started<second.ended&&r.ended>second.started).length;
+           assert.ok(overlap>0,'No observed overlap');assert.ok(rows.every(r=>r.fp===baseline.fp));
+           assert.deepEqual(await manifest(a.cache),before);assert.equal(await hash(first.exe),binaryHash);
+           const warm=await install(b,'warm-b');assert.equal(warm.exe,second.exe);assert.match(warm.out,/Reusing/);
+           const warmScan=await scan(b,'warm-scan-b');assert.equal(warmScan.fp,other.fp);
+           emit('verdict',{status:'PASS',os:process.platform,readerScans:rows.length,overlappingScans:overlap,agentABinaryUnchanged:true,agentADBUnchanged:true,distinctTools:true,distinctDatabases:true,warmReuse:true});
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          '@
+          $file = Join-Path $env:RUNNER_TEMP 'managed-db-windows.cjs'
+          Set-Content -Path $file -Value $script -Encoding utf8
+          node --check $file
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node $file
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: grype-managed-db-windows-results
+          path: ${{ runner.temp }}/managed-db-windows/results/
+          if-no-files-found: warn
+          retention-days: 14
