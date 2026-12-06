@@ -100,7 +100,7 @@ jobs:
               env[tool.upper()+'_PATH']=str(exe);env['INPUT_WORKINGDIRECTORY']=str(cwd)
               if tool=='trivy':
                   env.update(INPUT_COMMAND='image',INPUT_INPUT=str(image),INPUT_CACHEDIR=str(gen),INPUT_CACHEBACKEND=backend,INPUT_SKIPDBUPDATE='true',INPUT_SKIPJAVADBUPDATE='true',INPUT_OFFLINESCAN='true',INPUT_SCANNERS='vuln',INPUT_FORMAT='json',INPUT_OUTPUT=str(report),INPUT_EXITCODE='0',INPUT_TIMEOUT='120s')
-              else:env.update(GRYPE_DB_CACHE_DIR=str(db/gen),GRYPE_DB_AUTO_UPDATE='false',GRYPE_CHECK_FOR_APP_UPDATE='false',INPUT_TARGET='docker-archive:'+str(image),INPUT_OUTPUT='json',INPUT_FILE=str(report))
+              else:env.update(GRYPE_DB_CACHE_DIR=str(gen),GRYPE_DB_AUTO_UPDATE='false',GRYPE_CHECK_FOR_APP_UPDATE='false',INPUT_TARGET='docker-archive:'+str(image),INPUT_OUTPUT='json',INPUT_FILE=str(report))
               return launch(label,['node',repo/(cap+'Scan')/'index.js'],cwd,env),report
           def scan_finish(pair):
               proc,report=pair;_,start,end,_=finish(proc,timeout=180)
