@@ -176,6 +176,24 @@ jobs:
           assert alt_b!=exe_b and sha(exe_a)==ha and manifest(cache(a))==ma
           # Both scanners must never touch common user-profile DB or global dummy binary.
           assert not (shared_home/'.cache'/tool).exists()
+          # Exercise the actual CLI threshold and Azure task failure, including reports.
+          cwd,env=a
+          direct=cwd/'threshold-native.json'
+          native=launch('threshold-native',[exe_a,'docker-archive:'+str(cwd/'image.tar'),'--fail-on','critical','--output','json','--file',direct],cwd,dict(env,GRYPE_DB_CACHE_DIR=str(cache(a)),GRYPE_DB_AUTO_UPDATE='false',GRYPE_CHECK_FOR_APP_UPDATE='false'))
+          finish(native,expect=2,timeout=180); fingerprint(direct); direct.unlink()
+          report=cwd/'threshold-task.json'
+          taskenv=dict(env,GRYPE_PATH=str(exe_a),GRYPE_CHECK_FOR_APP_UPDATE='false',INPUT_WORKINGDIRECTORY=str(cwd),INPUT_TARGET='docker-archive:'+str(cwd/'image.tar'),INPUT_FAILON='critical',INPUT_OUTPUT='json',INPUT_FILE=str(report))
+          failed=launch('threshold-task',['node',repo/'GrypeScan'/'index.js'],cwd,taskenv)
+          log,*_=finish(failed,expect=1,timeout=180)
+          assert 'exited with code 2' in log and 'task.complete result=Failed' in log and 'Report saved:' in log
+          fingerprint(report);report.unlink()
+          clean=cwd/'clean-fixture';clean.mkdir();(clean/'README.txt').write_text('No packages.')
+          clean_report=cwd/'threshold-clean.json'
+          clean_env=dict(taskenv,INPUT_TARGET='dir:'+str(clean),INPUT_FILE=str(clean_report))
+          log,*_=finish(launch('threshold-clean',['node',repo/'GrypeScan'/'index.js'],cwd,clean_env),timeout=180)
+          assert 'task.complete result=Succeeded' in log and not json.loads(clean_report.read_text()).get('matches')
+          clean_report.unlink()
+          event('real-threshold',status='PASS',native_exit=2,task_exit=1,clean_exit=0)
           event('verdict',status='PASS',overlap_update=overlap,distinct_tool_roots=True,global_binary_ignored=True,shared_home_cache_unused=True)
           PY
           python3 -m py_compile "$RUNNER_TEMP/agents.py"
@@ -229,7 +247,7 @@ jobs:
            for(const k of [key,'TRIVY_PATH','TRIVY_CACHE_DIR','TRIVY_SKIP_DB_UPDATE','TRIVY_SKIP_JAVA_DB_UPDATE','TRIVY_CONFIG','GRYPE_PATH','GRYPE_DB_CACHE_DIR','GRYPE_DB_AUTO_UPDATE','GRYPE_CONFIG','SYFT_PATH'])delete env[k];
            return {name,work,cwd,tools,temp,env,cache:path.join(tools,'pitinga-scanner-cache',tool)};
           }
-          function run(agent,label,cmd,args,env=agent.env,timeout=600000){
+          function run(agent,label,cmd,args,env=agent.env,timeout=600000,expected=0){
            const started=Date.now(),log=path.join(logs,label+'.log'),fd=fs.openSync(log,'w');
            const child=spawn(cmd,args,{cwd:agent.cwd,env,stdio:['ignore',fd,fd],windowsHide:true});
            fs.closeSync(fd);
@@ -239,7 +257,7 @@ jobs:
             child.once('close',(code,signal)=>{
              clearTimeout(timer);const out=fs.readFileSync(log,'utf8'),ended=Date.now();
              emit('process',{label,code,signal,seconds:(ended-started)/1000});
-             if(code!==0||timedOut){console.error(out.slice(-8000));reject(Error(label+' failed: '+code+' '+signal));}
+             if(code!==expected||timedOut){console.error(out.slice(-8000));reject(Error(label+' failed: '+code+' '+signal));}
              else resolve({out,started,ended});
             });
            });
@@ -299,6 +317,19 @@ jobs:
            assert.deepEqual(await manifest(a.cache),before);assert.equal(await hash(first.exe),binaryHash);
            const warm=await install(b,'warm-b');assert.equal(warm.exe,second.exe);assert.match(warm.out,/Reusing/);
            const warmScan=await scan(b,'warm-scan-b');assert.equal(warmScan.fp,other.fp);
+           const direct=path.join(a.temp,'native-threshold.json');
+           await run(a,'threshold-native',first.exe,['dir:'+a.cwd,'--fail-on','critical','--output','json','--file',direct],{...a.env,GRYPE_DB_CACHE_DIR:a.cache,GRYPE_DB_AUTO_UPDATE:'false',GRYPE_CHECK_FOR_APP_UPDATE:'false'},180000,2);
+           assert.ok(JSON.parse(await fsp.readFile(direct,'utf8')).matches.some(m=>m.artifact.name.includes('log4j-core')));
+           const report=path.join(a.temp,'task-threshold.json'),taskenv={...a.env,INPUT_WORKINGDIRECTORY:a.cwd,INPUT_TARGET:'dir:'+a.cwd,INPUT_FAILON:'critical',INPUT_OUTPUT:'json',INPUT_FILE:report,GRYPE_CHECK_FOR_APP_UPDATE:'false'};
+           const failed=await run(a,'threshold-task',process.execPath,[path.join(repo,'GrypeScan','index.js')],taskenv,180000,1);
+           assert.match(failed.out,/exited with code 2/);assert.match(failed.out,/task.complete result=Failed/);assert.match(failed.out,/Report saved:/);
+           assert.ok(JSON.parse(await fsp.readFile(report,'utf8')).matches.some(m=>m.artifact.name.includes('log4j-core')));
+           const clean=path.join(a.temp,'clean-fixture'),cleanReport=path.join(a.temp,'threshold-clean.json');
+           await fsp.mkdir(clean);await fsp.writeFile(path.join(clean,'README.txt'),'No packages.');
+           const passed=await run(a,'threshold-clean',process.execPath,[path.join(repo,'GrypeScan','index.js')],{...taskenv,INPUT_TARGET:'dir:'+clean,INPUT_FILE:cleanReport},180000);
+           assert.match(passed.out,/task.complete result=Succeeded/);
+           assert.equal((JSON.parse(await fsp.readFile(cleanReport,'utf8')).matches||[]).length,0);
+           emit('real-threshold',{status:'PASS',nativeExit:2,taskExit:1,cleanExit:0});
            emit('verdict',{status:'PASS',os:process.platform,readerScans:rows.length,overlappingScans:overlap,agentABinaryUnchanged:true,agentADBUnchanged:true,distinctTools:true,distinctDatabases:true,warmReuse:true});
           })().catch(e=>{console.error(e);process.exitCode=1});
           '@

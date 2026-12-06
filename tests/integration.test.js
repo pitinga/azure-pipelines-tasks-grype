@@ -107,3 +107,11 @@ test('GrypeScan logs dynamic versions and reports even on threshold failure, not
   assert.match(r.stdout,/exited with code 2/);
  }finally{await fsp.rm(dir,{recursive:true,force:true});}
 });
+
+test('Asset size limit rejects oversized streams with an English error',async()=>{
+ const {assetSizeLimiter}=require('../lib/installer');
+ const {Readable,Writable}=require('node:stream'),{pipeline}=require('node:stream/promises');
+ const sink=()=>new Writable({write(_chunk,_encoding,callback){callback();}});
+ await pipeline(Readable.from([Buffer.alloc(2),Buffer.alloc(3)]),assetSizeLimiter(5),sink());
+ await assert.rejects(pipeline(Readable.from([Buffer.alloc(3),Buffer.alloc(3)]),assetSizeLimiter(5),sink()),{message:'Asset exceeds the size limit.'});
+});

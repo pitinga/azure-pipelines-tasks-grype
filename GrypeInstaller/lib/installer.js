@@ -22,9 +22,16 @@ async function request(url,destination=null,maxBytes=MAX_METADATA,redirects=0){i
  if(res.statusCode!==200){res.resume();throw new Error(`GitHub returned HTTP ${res.statusCode} for ${u.hostname}.`);}
  let bytes=0;
  if(!destination){const chunks=[];for await(const chunk of res){bytes+=chunk.length;if(bytes>maxBytes)throw new Error('Metadata exceeds size limit.');chunks.push(chunk);}return Buffer.concat(chunks);}
- const limiter=new Transform({transform(chunk,encoding,cb){bytes+=chunk.length;cb(bytes>maxBytes?Error('Asset excedeu limite de tamanho.'):null,chunk);}});
+ const limiter=assetSizeLimiter(maxBytes);
  await pipeline(res,limiter,fs.createWriteStream(destination,{flags:'wx'}));
  return destination;
+}
+function assetSizeLimiter(maxBytes){
+ let bytes=0;
+ return new Transform({transform(chunk,encoding,cb){
+  bytes+=chunk.length;
+  cb(bytes>maxBytes?Error('Asset exceeds the size limit.'):null,chunk);
+ }});
 }
 async function getText(url){return (await request(url)).toString('utf8');}
 function parseChecksum(body,filename){for(const line of body.split(/\r?\n/)){const m=line.match(/^([A-Fa-f0-9]{64})\s+\*?(.+)$/);if(m&&m[2].trim()===filename)return m[1].toLowerCase();}throw new Error('SHA-256 not found for '+filename);}
@@ -172,4 +179,4 @@ async function installTool(tool,version,cacheRoot,settings={}){
   }finally{await fsp.rm(temporary,{recursive:true,force:true});}
  },settings.lock);
 }
-module.exports={releaseName,platformAsset,authorized,parseChecksum,resolveRelease,installTool,sha256,withInstallLock,verifiedCache,extract};
+module.exports={assetSizeLimiter,releaseName,platformAsset,authorized,parseChecksum,resolveRelease,installTool,sha256,withInstallLock,verifiedCache,extract};
