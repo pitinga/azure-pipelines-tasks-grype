@@ -17,8 +17,8 @@ async function main(){try{
  const grype=await installTool('grype',ado.input('grypeVersion','latest'),cacheRoot);
  const syft=await installTool('syft',ado.input('syftVersion','latest'),cacheRoot);
  const grypePath=path.resolve(grype.binary),syftPath=path.resolve(syft.binary);
- const grypeVersion=probeVersion(grypePath,['version'],{expected:grype.version});
- const syftVersion=probeVersion(syftPath,['version'],{expected:syft.version});
+ const grypeVersion=await probeVersion(grypePath,['version'],{expected:grype.version});
+ const syftVersion=await probeVersion(syftPath,['version'],{expected:syft.version});
  console.log(versionBanner([['Grype Version',grypeVersion],['Grype Path',grypePath],['Syft Version',syftVersion],['Syft Path',syftPath]]));
  ado.prependPath(path.dirname(grypePath));ado.prependPath(path.dirname(syftPath));
  ado.setVariable('GRYPE_PATH',grypePath);ado.setVariable('GRYPE_VERSION',grype.version);

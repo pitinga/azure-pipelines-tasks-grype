@@ -387,13 +387,13 @@ test('Grype release listens to the real CI workflow name',()=>{
  assert.ok(script.includes(expected));
 });
 
-test('version banner is compact, aligned and verifies Grype and Syft versions',()=>{
+test('version banner is compact, aligned and verifies Grype and Syft versions',async()=>{
  const {probeVersion,versionBanner}=require('../lib/cli'),fs=require('node:fs'),path=require('node:path');
  for(const [tool,version] of [['grype','0.122.1'],['syft','1.57.2']]){
   const mock=()=>({status:0,stdout:'Application: '+tool+'\nVersion: '+version+'\nBuildDate: omitted'});
-  assert.equal(probeVersion(tool,['version'],{expected:version},mock),version);
-  assert.throws(()=>probeVersion(tool,['version'],{expected:'9.9.9'},mock),/mismatch/);
-  assert.throws(()=>probeVersion(tool,['version'],{expected:version},()=>({status:2})),/failed/);
+  assert.equal(await probeVersion(tool,['version'],{expected:version},mock),version);
+  await assert.rejects(()=>probeVersion(tool,['version'],{expected:'9.9.9'},mock),/mismatch/);
+  await assert.rejects(()=>probeVersion(tool,['version'],{expected:version},()=>({status:2})),/failed/);
  }
  const file=path.resolve('grype.exe'),lines=versionBanner([['Grype Version','0.122.1'],['Grype Path',file],['Syft Version','1.57.2'],['Syft Path',path.resolve('syft.exe')]]).split('\n');
  assert.equal(lines[0],'='.repeat(78));assert.equal(lines.at(-1),lines[0]);assert.ok(lines.slice(1,-1).every(line=>line.indexOf(':')===22));assert.ok(lines[2].endsWith(file));

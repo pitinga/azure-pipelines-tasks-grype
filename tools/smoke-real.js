@@ -57,7 +57,7 @@ async function main() {
       await fsp.mkdir(fixture);await fsp.mkdir(clean);
       await fsp.writeFile(path.join(clean,'README.txt'),'No packages.');
       const jar=path.join(fixture,'log4j-core-2.14.1.jar');
-      await execute('curl',['-fLsS','--retry','3','https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-core/2.14.1/log4j-core-2.14.1.jar','-o',jar]);
+      await execute(process.platform==='win32'?'curl.exe':'curl',['-fLsS','--retry','3','https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-core/2.14.1/log4j-core-2.14.1.jar','-o',jar]);
       const env={...process.env,GRYPE_DB_CACHE_DIR:db,GRYPE_DB_AUTO_UPDATE:'true',GRYPE_CHECK_FOR_APP_UPDATE:'false'};
       await execute(binaries.grype,['db','update'],{env});
       await execute(binaries.grype,['db','status'],{env});

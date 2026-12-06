@@ -137,9 +137,9 @@ function logReports(before){
 function binaryVersion(executable,cwd,env){
  return probeVersion(executable,['version'],{cwd,env});
 }
-function logVersionHeader(grype,syft,cwd,env){
- const fields=[['Grype Version',binaryVersion(grype,cwd,env)],['Grype Path',grype]];
- if(syft)fields.push(['Syft Version',binaryVersion(syft,cwd,env)],['Syft Path',syft]);
+async function logVersionHeader(grype,syft,cwd,env){
+ const fields=[['Grype Version',await binaryVersion(grype,cwd,env)],['Grype Path',grype]];
+ if(syft)fields.push(['Syft Version',await binaryVersion(syft,cwd,env)],['Syft Path',syft]);
  fields.push(['Node.js Version',process.versions.node],['Azure Pipelines Agent',env.AGENT_VERSION||'unknown']);
  console.log(versionBanner(fields));
 }
@@ -165,14 +165,14 @@ async function main(){try{
    reports=prepareReportPaths(plan,cwd,[sbomPath]);
    if(process.env.PITINGA_GRYPE_DB_DIR&&!process.env.SYFT_PATH)throw Error('Prepared Grype cache requires SYFT_PATH when generating an SBOM.');
    syft=path.resolve(locate('syft'));
-   logVersionHeader(grype,syft,cwd,env);
+   await logVersionHeader(grype,syft,cwd,env);
    removeSbom=!requested;fs.mkdirSync(path.dirname(sbomPath),{recursive:true});
    await execute(syft,prepared.syftArgs,{cwd,env});
    if(!fs.existsSync(sbomPath)||fs.statSync(sbomPath).size===0)throw new Error('Syft did not produce a valid SBOM');
    args=prepared.grypeArgs;
   }else{
    reports=prepareReportPaths(plan,cwd);
-   logVersionHeader(grype,null,cwd,env);
+   await logVersionHeader(grype,null,cwd,env);
   }
   const before=new Map(reports.map(file=>[file,reportStamp(file)]));
   try{await execute(grype,args,{cwd,env});}
