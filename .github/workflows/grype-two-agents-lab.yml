@@ -1,0 +1,279 @@
+name: Grype Two Self-hosted Agents Lab
+on:
+  push:
+    branches: [experiment/grype-db-concurrency]
+    paths: [.github/workflows/grype-two-agents-lab.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  lock:
+    name: Real Node installer lock / ${{ matrix.os }}
+    if: github.ref == 'refs/heads/experiment/grype-db-concurrency'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Exercise real lock across independent processes and working directories
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/lock-results"
+          cat > "$RUNNER_TEMP/lock-results/test.cjs" <<'JS'
+          const assert=require('node:assert/strict');
+          const fs=require('node:fs');const fsp=require('node:fs/promises');const os=require('node:os');const path=require('node:path');const {spawn}=require('node:child_process');const {setTimeout:delay}=require('node:timers/promises');
+          const root=fs.mkdtempSync(path.join(os.tmpdir(),'two-agents-'));const repo=process.cwd();const lib=path.join(repo,'lib','installer.js');
+          const a=path.join(root,'agent01','_work'),b=path.join(root,'agent02','_work'),shared=path.join(root,'host-tools','scanner');
+          for(const x of [a,b])fs.mkdirSync(x,{recursive:true});
+          const worker="const {withInstallLock}=require(process.argv[1]);const {setTimeout:delay}=require('node:timers/promises');const [target,mode,id,hold,timeout]=process.argv.slice(2);withInstallLock(target,async()=>{console.log(JSON.stringify({event:'enter',id,t:Date.now()}));await delay(Number(hold));if(mode==='throw')throw Error('controlled worker exception');console.log(JSON.stringify({event:'leave',id,t:Date.now()}));},{timeoutMs:Number(timeout),pollMs:25}).catch(e=>{console.error(e.message);process.exitCode=1;});";
+          function start(cwd,target,mode,id,hold=300,timeout=6000){
+           const p=spawn(process.execPath,['-e',worker,lib,target,mode,id,String(hold),String(timeout)],{cwd,stdio:['ignore','pipe','pipe']});
+           let out='';p.stdout.on('data',d=>out+=d);p.stderr.on('data',d=>out+=d);
+           const done=new Promise((resolve,reject)=>{p.on('error',reject);p.on('close',(code,signal)=>resolve({code,signal,out}));});
+           return {p,done,output:()=>out};
+          }
+          async function waitFor(fn){for(let i=0;i<200;i++){if(fn())return;await delay(25);}throw Error('Timed out awaiting worker milestone');}
+          function events(r){return r.out.split(/\r?\n/).filter(x=>x.startsWith('{')).map(x=>JSON.parse(x));}
+          function entered(r){return events(r).find(x=>x.event==='enter');}
+          function left(r){return events(r).find(x=>x.event==='leave');}
+          (async()=>{
+           try{
+            let x=start(a,shared,'normal','A',800);await waitFor(()=>x.output().includes('"event":"enter"'));
+            let y=start(b,shared,'normal','B',50);let [r1,r2]=await Promise.all([x.done,y.done]);assert.equal(r1.code,0,r1.out);assert.equal(r2.code,0,r2.out);assert.ok(entered(r2).t>=left(r1).t);assert.equal(fs.existsSync(shared+'.install-lock'),false);
+            console.log(JSON.stringify({case:'same-physical-target',status:'PASS',a:events(r1),b:events(r2)}));
+            x=start(a,path.join(a,'tools','scanner'),'normal','A',900);await waitFor(()=>x.output().includes('"event":"enter"'));y=start(b,path.join(b,'tools','scanner'),'normal','B',100);[r1,r2]=await Promise.all([x.done,y.done]);assert.equal(r1.code,0,r1.out);assert.equal(r2.code,0,r2.out);assert.ok(entered(r2).t<left(r1).t);console.log(JSON.stringify({case:'distinct-agent-roots-do-not-share-lock',status:'PASS',a:events(r1),b:events(r2)}));
+            x=start(a,shared+'-v1','normal','A',900);await waitFor(()=>x.output().includes('"event":"enter"'));y=start(b,shared+'-v2','normal','B',100);[r1,r2]=await Promise.all([x.done,y.done]);assert.equal(r1.code,0,r1.out);assert.equal(r2.code,0,r2.out);assert.ok(entered(r2).t<left(r1).t);console.log(JSON.stringify({case:'different-versions-independent',status:'PASS'}));
+            x=start(a,shared,'throw','A',50);r1=await x.done;assert.notEqual(r1.code,0);assert.equal(fs.existsSync(shared+'.install-lock'),false);y=start(b,shared,'normal','B',20);assert.equal((await y.done).code,0);console.log(JSON.stringify({case:'exception-releases-lock',status:'PASS'}));
+            x=start(a,shared,'normal','A',60000);await waitFor(()=>x.output().includes('"event":"enter"'));x.p.kill('SIGKILL');r1=await x.done;assert.ok(r1.code!==0||r1.signal);assert.ok(fs.existsSync(shared+'.install-lock'));y=start(b,shared,'normal','B',20,450);r2=await y.done;assert.notEqual(r2.code,0);assert.match(r2.out,/waiting for installation lock/i);assert.equal(entered(r2),undefined);assert.ok(fs.existsSync(shared+'.install-lock'));
+            // Test-only recovery: the owner is our child, and its exit was already observed.
+            await fsp.unlink(path.join(shared+'.install-lock','owner.json'));await fsp.rmdir(shared+'.install-lock');y=start(b,shared,'normal','B',20);assert.equal((await y.done).code,0);console.log(JSON.stringify({case:'killed-owner-fails-closed-then-explicit-recovery',status:'PASS',automaticRecovery:false}));
+           }finally{fs.rmSync(root,{recursive:true,force:true});}
+          })().catch(e=>{console.error(e);process.exitCode=1;});
+          JS
+          node "$RUNNER_TEMP/lock-results/test.cjs" | tee "$RUNNER_TEMP/lock-results/results.log"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: grype-lock-${{ matrix.os }}
+          path: ${{ runner.temp }}/lock-results/
+          if-no-files-found: warn
+  two-agents:
+    name: Real tasks, builds and staged database update / Linux
+    if: github.ref == 'refs/heads/experiment/grype-db-concurrency'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      LAB_TOOL: grype
+      LAB_VERSION: '0.122.1'
+      LAB_ALT_VERSION: '0.122.0'
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Prepare actual task entrypoints and lab script
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tools/prepare.js
+          mkdir -p "$RUNNER_TEMP"
+          cat > "$RUNNER_TEMP/refresh.cjs" <<'JS'
+          const fs=require('node:fs');const path=require('node:path');const {spawn}=require('node:child_process');const {withInstallLock}=require(process.env.LAB_REPO+'/lib/installer.js');
+          const [root,tool,exe,expected,stageName,mode]=process.argv.slice(2);
+          function exec(args,env){return new Promise((resolve,reject)=>{const p=spawn(exe,args,{env,stdio:'inherit'});p.on('error',reject);p.on('close',(c,s)=>c===0?resolve():reject(Error('Native update failed: '+c+' '+s)));});}
+          const pointer=path.join(root,'current');const read=()=>fs.existsSync(pointer)?fs.readFileSync(pointer,'utf8').trim():'';
+          withInstallLock(path.join(root,'db-refresh'),async()=>{
+           const current=read();
+           if(current!==expected){console.log(JSON.stringify({event:'reuse',generation:current}));return;}
+           const stage=path.join(root,stageName);fs.mkdirSync(stage);
+           console.log(JSON.stringify({event:'update-start',generation:stageName,t:Date.now()}));
+           if(tool==='trivy'){
+            for(const flag of ['--download-db-only','--download-java-db-only'])await exec(['image','--cache-dir',stage,flag,'--timeout','8m'],process.env);
+            for(const f of ['db/trivy.db','db/metadata.json','java-db/trivy-java.db','java-db/metadata.json'])if(!fs.statSync(path.join(stage,f)).size)throw Error('Invalid database file '+f);
+           }else{
+            const env={...process.env,GRYPE_DB_CACHE_DIR:stage,GRYPE_DB_AUTO_UPDATE:'true',GRYPE_CHECK_FOR_APP_UPDATE:'false'};
+            await exec(['db','update'],env);await exec(['db','status'],env);
+           }
+           if(mode==='fail')throw Error('Controlled pre-publication rejection');
+           const tmp=path.join(root,'current.tmp');fs.writeFileSync(tmp,stageName+'\n');fs.renameSync(tmp,pointer);
+           console.log(JSON.stringify({event:'published',generation:stageName,t:Date.now()}));
+          },{timeoutMs:600000,pollMs:100}).catch(e=>{console.error(e);process.exitCode=1;});
+          JS
+          cat > "$RUNNER_TEMP/agents.py" <<'PY'
+          import concurrent.futures as cf
+          import hashlib,json,os,pathlib as P,re,signal,subprocess as sp,threading,time
+          repo=P.Path(os.environ['GITHUB_WORKSPACE']); root=P.Path(os.environ['RUNNER_TEMP'])/'agent-lab'; root.mkdir()
+          results=root/'results';results.mkdir()
+          (root/'refresh.cjs').write_bytes((root.parent/'refresh.cjs').read_bytes())
+          tool=os.environ['LAB_TOOL']; ver=os.environ['LAB_VERSION']; alt=os.environ['LAB_ALT_VERSION']; cap=tool.capitalize()
+          shared=root/'host-tools'; shared.mkdir(); db=root/'host-db'; db.mkdir()
+          events=[]; mutex=threading.Lock()
+          def event(kind,**kw):
+              with mutex:
+                  row=dict(event=kind,t=time.monotonic(),**kw);events.append(row);print(json.dumps(row),flush=True)
+                  (results/'events.json').write_text(json.dumps(events,indent=2))
+          def launch(name,cmd,cwd,env=None):
+              log=results/(name+'.log'); f=log.open('wb')
+              p=sp.Popen([str(x) for x in cmd],cwd=cwd,env=env,stdout=f,stderr=sp.STDOUT,start_new_session=True); f.close()
+              t=time.monotonic();event('start',name=name,pid=p.pid,cwd=str(cwd));return (p,log,t,name)
+          def finish(proc,expect=0,timeout=600):
+              p,log,t,name=proc
+              try: rc=p.wait(timeout=timeout)
+              except sp.TimeoutExpired:
+                  os.killpg(p.pid,signal.SIGKILL);p.wait();raise
+              end=time.monotonic();event('finish',name=name,code=rc,seconds=round(end-t,3))
+              if expect is not None and rc!=expect: raise RuntimeError(f'{name}: {rc}; see {log}')
+              return log.read_text(errors='replace'),t,end,rc
+          def wait_for(fn,timeout=120):
+              until=time.monotonic()+timeout
+              while time.monotonic()<until:
+                  if fn():return
+                  time.sleep(.03)
+              raise RuntimeError('Milestone not observed')
+          def alive(proc):return proc[0].poll() is None
+          def agent(n):
+              cwd=root/f'agent{n:02d}'/'_work'/'1'/'s';cwd.mkdir(parents=True)
+              temp=cwd.parents[1]/'_temp';temp.mkdir()
+              env={**os.environ,'AGENT_TOOLSDIRECTORY':str(shared),'AGENT_TEMPDIRECTORY':str(temp),'SYSTEM_DEFAULTWORKINGDIRECTORY':str(cwd),'AGENT_NAME':f'agent{n:02d}','LAB_REPO':str(repo)}
+              return cwd,env
+          a,b=agent(1),agent(2)
+          def installer(agent,label,version=ver):
+              cwd,env=agent
+              env=dict(env)
+              if tool=='trivy':env['INPUT_VERSION']=version
+              else:env.update(INPUT_GRYPEVERSION=version,INPUT_SYFTVERSION='1.57.2')
+              return launch(label,['node',repo/(cap+'Installer')/'index.js'],cwd,env)
+          def binary(log):
+              m=re.search(r'##vso\[task.setvariable variable='+tool.upper()+r'_PATH;\](.+)',log)
+              if not m:raise RuntimeError('No scanner path in Installer output')
+              return P.Path(m.group(1).strip())
+          def sha(p):return hashlib.file_digest(p.open('rb'),'sha256').hexdigest()
+          def manifest(gen):
+              fs=[p for p in gen.rglob('*') if p.is_file() and p.name!='fanal.db' and (p.name.endswith(('.db','.sqlite','.sqlite3')) or p.name=='metadata.json')]
+              if not fs:raise RuntimeError('No DB payload')
+              return {str(p.relative_to(gen)):sha(p) for p in sorted(fs)}
+          def generation():return (db/'current').read_text().strip()
+          def refresh(agent,exe,expected,stage,label,mode='normal'):
+              cwd,env=agent
+              return launch(label,['node',root/'refresh.cjs',db,tool,exe,expected,stage,mode],cwd,env)
+          def fingerprint(report):
+              data=json.loads(report.read_text())
+              if tool=='trivy':
+                  rows=[[r.get('Target'),r.get('Type'),v.get('VulnerabilityID'),v.get('PkgName'),v.get('InstalledVersion'),v.get('FixedVersion')] for r in data.get('Results',[]) for v in (r.get('Vulnerabilities') or [])]
+              else:
+                  rows=[[m['vulnerability']['id'],m['artifact']['name'],m['artifact']['version'],m['artifact']['type']] for m in data.get('matches',[])]
+              if not any('log4j-core' in str(r) for r in rows):raise RuntimeError('Expected Java dependency not detected')
+              return len(rows),hashlib.sha256(json.dumps(sorted(rows,key=lambda x:json.dumps(x))).encode()).hexdigest()
+          def scan(agent,exe,gen,label,image,backend='memory'):
+              cwd,env=agent; report=cwd/(label+'.json');env=dict(env)
+              env[tool.upper()+'_PATH']=str(exe);env['INPUT_WORKINGDIRECTORY']=str(cwd)
+              if tool=='trivy':
+                  env.update(INPUT_COMMAND='image',INPUT_INPUT=str(image),INPUT_CACHEDIR=str(db/gen),INPUT_CACHEBACKEND=backend,INPUT_SKIPDBUPDATE='true',INPUT_SKIPJAVADBUPDATE='true',INPUT_OFFLINESCAN='true',INPUT_SCANNERS='vuln',INPUT_FORMAT='json',INPUT_OUTPUT=str(report),INPUT_EXITCODE='0',INPUT_TIMEOUT='120s')
+              else:env.update(GRYPE_DB_CACHE_DIR=str(db/gen),GRYPE_DB_AUTO_UPDATE='false',GRYPE_CHECK_FOR_APP_UPDATE='false',INPUT_TARGET='docker-archive:'+str(image),INPUT_OUTPUT='json',INPUT_FILE=str(report))
+              return launch(label,['node',repo/(cap+'Scan')/'index.js'],cwd,env),report
+          def scan_finish(pair):
+              proc,report=pair;_,start,end,_=finish(proc,timeout=180)
+              count,fp=fingerprint(report);event('findings',name=proc[3],count=count,hash=fp)
+              report.unlink();return start,end,fp
+          # Two actual Installer task entrypoints, distinct working directories, same physical tools root.
+          p1=installer(a,'cold-install-a');p2=installer(b,'cold-install-b')
+          l1,*_=finish(p1);l2,*_=finish(p2);exe=binary(l1);assert exe==binary(l2)
+          assert 'Reusing' in l1+l2
+          assert (l1+l2).count('Downloading Trivy ')==1 if tool=='trivy' else (l1+l2).count('SHA-256 verified (linux/')==2
+          exe_hash=sha(exe);event('cold-install-verified',path=str(exe),sha256=exe_hash)
+          finish(refresh(a,exe,'','gen-1','initial-db'));old=generation();initial=manifest(db/old)
+          # Actual Docker builds, separate contexts, distinct image contents; no application execution.
+          for i,(cwd,env) in enumerate((a,b),1):
+              jar=cwd/'log4j-core-2.14.1.jar'
+              finish(launch(f'jar-{i}',['curl','-fLsS','--retry','3','https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-core/2.14.1/log4j-core-2.14.1.jar','-o',jar],cwd))
+              (cwd/'Dockerfile').write_text('FROM eclipse-temurin:25-jre-alpine\nCOPY log4j-core-2.14.1.jar /opt/app/\nRUN for n in 1 2 3 4; do dd if=/dev/zero bs=1M count=128 2>/dev/null | sha256sum; done; printf '+str(i)+' > /opt/build-id\n')
+          finish(launch('pull-base',['docker','pull','eclipse-temurin:25-jre-alpine'],a[0]))
+          def build(agent,i):
+              cwd,_=agent;return launch(f'build-{i}',['docker','build','--no-cache','-t',f'agent-lab:{i}',cwd],cwd)
+          p1,p2=build(a,1),build(b,2);finish(p1);finish(p2)
+          for i,(cwd,_) in enumerate((a,b),1):
+              finish(launch(f'save-{i}',['docker','save',f'agent-lab:{i}','-o',cwd/'image.tar'],cwd))
+              event('image',agent=i,sha256=sha(cwd/'image.tar'))
+          # Reference findings, each job own image. Repeat same image only to pin expected findings.
+          _,_,ref_a=scan_finish(scan(a,exe,old,'reference-a',a[0]/'image.tar'))
+          _,_,ref_b=scan_finish(scan(b,exe,old,'reference-b',b[0]/'image.tar'))
+          # Start a new actual build on B and scan on A. B warm Installer and DB updater begin
+          # while A processes scans. All old-generation scans use the fixed path, never current pointer.
+          build_b=build(b,2);first=scan(a,exe,old,'live-a-0',a[0]/'image.tar')
+          assert alive(first[0]);warm=installer(b,'warm-install-b');assert warm[2]<time.monotonic()
+          event('warm-installer-started-while-a-task-live',overlap=alive(first[0]),build_b_live=alive(build_b))
+          def readers():
+              rows=[scan_finish(first)];i=1
+              while not stop.is_set() and i<50:
+                  rows.append(scan_finish(scan(a,exe,old,f'live-a-{i}',a[0]/'image.tar')));i+=1
+              return rows
+          stop=threading.Event()
+          with cf.ThreadPoolExecutor(max_workers=2) as pool:
+              rf=pool.submit(readers)
+              try:
+                  log,*_=finish(warm);assert binary(log)==exe
+                  w1=refresh(b,exe,old,'gen-2','refresh-b')
+                  wait_for(lambda:'"event":"update-start"' in w1[1].read_text(errors='replace'))
+                  w2=refresh(a,exe,old,'duplicate-stage','refresh-contender')
+                  log1,start1,end1,_=finish(w1);log2,*_=finish(w2)
+                  assert '"event":"published"' in log1 and '"event":"reuse"' in log2
+                  assert generation()=='gen-2' and not (db/'duplicate-stage').exists()
+                  _,_,ref_after=scan_finish(scan(b,exe,generation(),'live-b',b[0]/'image.tar'))
+                  assert sha(exe)==exe_hash
+              finally:stop.set()
+              reads=rf.result()
+          finish(build_b)
+          overlap=sum(s<end1 and e>start1 for s,e,_ in reads)
+          assert overlap>0 and all(fp==ref_a for _,_,fp in reads)
+          assert manifest(db/old)==initial
+          event('overlap-verified',reader_scans=len(reads),overlap_refresh=overlap,old_generation_unchanged=True,scanner_unchanged=True,new_findings_same_as_old=ref_after==ref_b)
+          # Different scanner version while first version remains usable. Run actual Installer.
+          old_scan=scan(a,exe,old,'old-version-scan',a[0]/'image.tar')
+          alt_install=installer(b,'different-version-b',alt);alt_log,*_=finish(alt_install)
+          assert binary(alt_log)!=exe and sha(exe)==exe_hash
+          scan_finish(old_scan);event('different-version-verified',old=str(exe),new=str(binary(alt_log)))
+          # Real interruption: kill the update process group after the update subprocess starts.
+          # Use separate staged cache; a killed mkdir-lock owner intentionally leaves an orphan.
+          before=generation();before_manifest=manifest(db/before)
+          cancel=refresh(b,exe,before,'cancelled-stage','cancelled-refresh')
+          wait_for(lambda:'"event":"update-start"' in cancel[1].read_text(errors='replace'))
+          wait_for(lambda:alive(cancel) and bool(P.Path(f'/proc/{cancel[0].pid}/task/{cancel[0].pid}/children').read_text().strip()) if alive(cancel) else False,30)
+          os.killpg(cancel[0].pid,signal.SIGKILL);finish(cancel,expect=None)
+          assert generation()==before and manifest(db/before)==before_manifest
+          lockdir=db/'db-refresh.install-lock';assert lockdir.is_dir()
+          # Only laboratory cleanup after process-group termination; no automatic lock stealing.
+          (lockdir/'owner.json').unlink();lockdir.rmdir()
+          event('cancelled-refresh-verified',pointer=before,owner_lock_orphaned=True,manual_recovery=True)
+          finish(refresh(b,exe,before,'gen-3','recovery-refresh'))
+          assert generation()=='gen-3'
+          scan_finish(scan(b,exe,generation(),'recovery-scan',b[0]/'image.tar'))
+          event('verdict',status='PASS',agent_roots=[str(a[0]),str(b[0])],shared_tools=str(shared),shared_db=str(db),overlapping_scans=overlap)
+          PY
+          node --check "$RUNNER_TEMP/refresh.cjs"
+          python3 -m py_compile "$RUNNER_TEMP/agents.py"
+      - name: Run two agent lifecycle with real scanners and Docker
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -u "$RUNNER_TEMP/agents.py"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: grype-two-agents-results
+          path: ${{ runner.temp }}/agent-lab/results/
+          if-no-files-found: warn
+          retention-days: 14
