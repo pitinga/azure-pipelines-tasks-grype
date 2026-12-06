@@ -71,15 +71,38 @@ async function withInstallLock(targetDir, action, settings = {}) {
   await fsp.mkdir(path.dirname(targetDir), {recursive:true});
   const start = performance.now();
   let waiting = false;
+  let deniedSince;
   for (;;) {
     try {
       await fsp.mkdir(lock, {mode:0o700});
       break;
     } catch (error) {
-      if (error.code !== 'EEXIST') throw error;
-      const entry = await fsp.lstat(lock).catch(e => {if(e.code === 'ENOENT') return null; throw e;});
-      if (!entry) continue;
-      if (!entry.isDirectory() || entry.isSymbolicLink()) throw new Error('Invalid Grype/Syft installation lock: ' + lock);
+      // Windows can report EPERM while another process removes a directory.
+      // A successful exclusive mkdir is still the ONLY way to acquire the lock.
+      let denied = process.platform === 'win32' && error.code === 'EPERM';
+      if (!denied && error.code !== 'EEXIST') throw error;
+      let entry;
+      let permissionError = error;
+      try { entry = await fsp.lstat(lock); }
+      catch (e) {
+        if (e.code === 'ENOENT') entry = null;
+        else if (process.platform === 'win32' && e.code === 'EPERM') {
+          entry = null; denied = true; permissionError = e;
+        } else throw e;
+      }
+      // If the directory cannot be observed, retry briefly for delete-pending
+      // races, but propagate persistent permission failures instead of masking
+      // them as ordinary lock contention. Never remove or steal a lock.
+      if (!entry && denied) {
+        const now = performance.now();
+        deniedSince ??= now;
+        const retry = Math.min(timeoutMs - (now - start), 2000 - (now - deniedSince));
+        if (retry <= 0) throw permissionError;
+        await delay(Math.min(pollMs, retry));
+        continue;
+      }
+      deniedSince = undefined;
+      if (entry && (!entry.isDirectory() || entry.isSymbolicLink())) throw new Error('Invalid Grype/Syft installation lock: ' + lock);
       if (!waiting) {
         console.log('Waiting for Grype/Syft installation lock: ' + lock);
         waiting = true;
