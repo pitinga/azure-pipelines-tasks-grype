@@ -22,3 +22,22 @@ Example prompts:
 @microsoft-azure-skills Audit task.json, handler/runtime compatibility, Agent.ToolsDirectory, error handling and Azure Pipelines documentation; propose evidence-backed fixes.
 @typescript-skills Review a specifically authorized JavaScript type-checking/JSDoc or TypeScript interoperability change; do not migrate the repository or add dependencies automatically.
 ```
+
+## Additional automatic engineering Skills
+
+Consult relevant installed Skills automatically for technical questions, planning, implementation, troubleshooting and review. No owner @ mention is required. Combine with the previously documented Azure and TypeScript Skills according to the actual JavaScript/Node 24 implementation.
+
+- `@github-skills`: `github-actions-hardening`, `github-actions-efficiency`, `diagnose-ci-gate`, `pr-address-feedback` for CI and Copilot review. Preserve release provenance, required checks, authentication, and the global CI cycle budget.
+- `@engineering-governance-skills`: `create-agentsmd`, `create-implementation-plan`, `update-implementation-plan`, `docs-sync-audit` for roadmap, handoff and evidence consistency.
+- `@security-quality-skills`: `security-review`, `secret-scanning`, `agent-supply-chain`, `test-gap-audit` for scanner binaries/checksums, agent-local database/cache isolation, native CLI and concurrent installations and meaningful tests. These Skills are not scanners; verify real scanner evidence and documentation.
+- `@python-skills`: only for existing Python verification/documentation tools when relevant. Do not introduce new test frameworks, dependencies or replace task implementation.
+- `@container-engineering-skills`: only when a separately scoped task concerns container images/Dockerfiles or approved ingress-nginx backports; no new runtime requirements.
+
+New adapters reference [Awesome Copilot (MIT)](https://github.com/github/awesome-copilot/tree/8d5f0a6ce22af2bf95525d1a547fc59793f5cf9e), `skills/<name>/SKILL.md`. Follow existing pinned-source, fallback and trust-boundary rules. No upstream scripts, hooks, MCP, automatic tool installs, publication, credential or permission changes. Preserve contracts, versions, CI and authorized scope. Report Skills and source revisions actually consulted, validation actually run and limitations.
+
+Example prompts (not shell commands):
+```text
+@github-skills @security-quality-skills Review CI and Copilot findings for Grype/Syft; preserve required checks and avoid redundant runs.
+@engineering-governance-skills Audit AGENTS.md, documentation and handoff against the implementation.
+@microsoft-azure-skills @security-quality-skills Audit Grype/Syft checksums, native flags, concurrent installs and agent-local databases.
+```
