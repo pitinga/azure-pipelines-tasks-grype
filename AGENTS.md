@@ -30,3 +30,7 @@ Example prompts:
 @microsoft-azure-skills Audit task.json, handler/runtime compatibility, Agent.ToolsDirectory, error handling and Azure Pipelines documentation; propose evidence-backed fixes.
 @typescript-skills Review a specifically authorized JavaScript type-checking/JSDoc or TypeScript interoperability change; do not migrate the repository or add dependencies automatically.
 ```
+
+## Repository documentation standard
+
+Read [AGENTS.md](AGENTS.md), [HANDOFF.md](HANDOFF.md) and [ROADMAP.md](ROADMAP.md) before starting. Keep durable instructions, verified current state (decisions, evidence, blockers and next action), and planned milestones/acceptance criteria separate; update affected files in the same cycle. Use `.agents/`, `.handoff/` and `.roadmap/` only for actual supplemental material indexed from the corresponding root file. Preserve canonical sources, history, IDs, privacy and existing references; migrate legacy material only after checking links, scripts and workflows. Do not create empty directories or duplicate the execution queue.
